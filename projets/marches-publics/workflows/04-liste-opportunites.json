@@ -1,0 +1,63 @@
+{
+  "id": "marchesListe04",
+  "name": "Marches - 4 Liste des opportunites",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "marches-liste",
+        "responseMode": "lastNode",
+        "responseData": "allEntries",
+        "options": {}
+      },
+      "id": "751b6247-920e-59a8-be48-f61a307656cb",
+      "name": "Webhook Liste",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "2929cdb6-534f-5997-b4b4-eb5fea9b26b6"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM v_opportunites LIMIT 200",
+        "options": {}
+      },
+      "id": "308095e7-d5bb-5b2b-b81d-0875b8755ae9",
+      "name": "Lire opportunites",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pgMarchesCred01",
+          "name": "Postgres marches"
+        }
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Webhook Liste": {
+      "main": [
+        [
+          {
+            "node": "Lire opportunites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

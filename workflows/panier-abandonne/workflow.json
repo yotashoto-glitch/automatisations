@@ -1,0 +1,915 @@
+{
+  "name": "Fred Automatise - Relance panier abandonne + Winback (DEMO PITCH)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Variables a configurer par client\nModifie les valeurs dans le node 'Config client' :\n- store_domain (ex: maboutique.myshopify.com)\n- shopify_api_token\n- whatsapp_phone_id + whatsapp_token (Meta Cloud API)\n- discount_code\n- sender_email\n\nC'est le SEUL endroit a editer pour dupliquer ce workflow chez un nouveau client.",
+        "height": 260,
+        "width": 320,
+        "color": 5
+      },
+      "id": "1f5390e9-102e-4d35-8ee4-ce079c6e2f3e",
+      "name": "Note - Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Partie A : Relance panier abandonne\nDeclenchee par webhook Shopify/Woo (checkout create).\n3 relances espacees : Email J+1h -> WhatsApp J+24h -> Email final J+72h.\nS'arrete des que le paiement est detecte.",
+        "height": 200,
+        "width": 900,
+        "color": 4
+      },
+      "id": "24e4da62-6fc6-461b-b7cd-d5ec5738089b",
+      "name": "Note - Relance panier",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Partie B : Winback clients inactifs\nTourne chaque jour a 9h. Recupere les clients sans achat depuis 60 jours\net leur envoie une offre de reactivation (email ou WhatsApp selon dispo).",
+        "height": 180,
+        "width": 700,
+        "color": 3
+      },
+      "id": "04bed2fc-4ace-4842-a838-3b691ed994df",
+      "name": "Note - Winback",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -680,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "56b22455-a0a8-441d-9595-d65495089f8d",
+              "name": "store_domain",
+              "type": "string",
+              "value": "maboutique.myshopify.com"
+            },
+            {
+              "id": "cbc1d3c5-a7d9-45e3-b328-98df33b27914",
+              "name": "shopify_api_token",
+              "type": "string",
+              "value": "REMPLACER_TOKEN_SHOPIFY"
+            },
+            {
+              "id": "509e041c-03bf-410d-97e7-eb0363271b96",
+              "name": "whatsapp_phone_id",
+              "type": "string",
+              "value": "REMPLACER_PHONE_ID"
+            },
+            {
+              "id": "a12865a9-4ee6-4fbe-b0bb-145647871afc",
+              "name": "whatsapp_token",
+              "type": "string",
+              "value": "REMPLACER_TOKEN_WHATSAPP"
+            },
+            {
+              "id": "5a011369-7585-4b9f-a341-fea463658707",
+              "name": "discount_code",
+              "type": "string",
+              "value": "REVIENS10"
+            },
+            {
+              "id": "5b20b4d5-5737-4a97-af9e-0aab4443c8bb",
+              "name": "sender_email",
+              "type": "string",
+              "value": "contact@maboutique.com"
+            }
+          ]
+        }
+      },
+      "id": "b02fdc59-87a3-42e2-8fb8-25fa21d207d6",
+      "name": "Config client",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -680,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "path": "panier-abandonne",
+        "httpMethod": "POST",
+        "responseMode": "onReceived"
+      },
+      "id": "31c39c04-97fa-4600-8b52-f26b9f092dbd",
+      "name": "Webhook panier abandonne",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "17b5b715-8565-443c-8c4e-1d93015618b7",
+              "name": "checkout_id",
+              "type": "string",
+              "value": "={{$json.body.id}}"
+            },
+            {
+              "id": "4af8662c-c4ed-435c-a26a-5b0851166cd6",
+              "name": "client_nom",
+              "type": "string",
+              "value": "={{$json.body.customer.first_name}}"
+            },
+            {
+              "id": "ae22bab4-00ff-44cd-9950-d35b4b02fc8b",
+              "name": "client_email",
+              "type": "string",
+              "value": "={{$json.body.email}}"
+            },
+            {
+              "id": "7813de7c-3e39-4439-8f17-d3e527584783",
+              "name": "client_telephone",
+              "type": "string",
+              "value": "={{$json.body.phone}}"
+            },
+            {
+              "id": "8653d353-aa95-4b95-befd-74f66f472847",
+              "name": "checkout_url",
+              "type": "string",
+              "value": "={{$json.body.abandoned_checkout_url}}"
+            }
+          ]
+        }
+      },
+      "id": "29fed645-e68b-462c-85d5-77f978b8a70c",
+      "name": "Normaliser donnees checkout",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -160,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "hours"
+      },
+      "id": "759cda5b-7f9e-4555-b84d-bf0c87b71f02",
+      "name": "Attendre 1h",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        80,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://{{$('Config client').item.json.store_domain}}/admin/api/2024-01/orders.json?checkout_id={{$('Normaliser donnees checkout').item.json.checkout_id}}",
+        "method": "GET",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Shopify-Access-Token",
+              "value": "={{$('Config client').item.json.shopify_api_token}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "f4082fd0-e271-4085-a121-607276129934",
+      "name": "Verifier paiement #1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        420
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "6ef74bf2-47bf-439b-8958-1d354dc3d259",
+              "leftValue": "={{$json.orders?.length}}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "05f4a50c-0bf3-42fd-8589-f9f619529563",
+      "name": "Paye ? #1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        560,
+        420
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9f8df30d-cc06-4512-a060-714b27474f0a",
+      "name": "Fin - Paye #1",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        800,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$('Config client').item.json.sender_email}}",
+        "toEmail": "={{$('Normaliser donnees checkout').item.json.client_email}}",
+        "subject": "={{$('Normaliser donnees checkout').item.json.client_nom}}, votre panier vous attend",
+        "emailFormat": "text",
+        "text": "=Bonjour {{$('Normaliser donnees checkout').item.json.client_nom}},\n\nVous avez laisse un article dans votre panier. Finalisez votre commande ici :\n{{$('Normaliser donnees checkout').item.json.checkout_url}}"
+      },
+      "id": "74d7c709-b1ce-4e89-bac0-dc9ad46e8ee9",
+      "name": "Email relance J+1h",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 23,
+        "unit": "hours"
+      },
+      "id": "f23f0cb2-9edf-4ac5-b394-d2ef1ae483df",
+      "name": "Attendre 23h (total J+24h)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://{{$('Config client').item.json.store_domain}}/admin/api/2024-01/orders.json?checkout_id={{$('Normaliser donnees checkout').item.json.checkout_id}}",
+        "method": "GET",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Shopify-Access-Token",
+              "value": "={{$('Config client').item.json.shopify_api_token}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "0c317ad6-3e86-4314-bda9-2fad87a30d98",
+      "name": "Verifier paiement #2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        500
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "7a2cde4f-3d0e-4fb6-8090-0e759f16a652",
+              "leftValue": "={{$json.orders?.length}}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "625554fb-c4dc-4223-9720-aae94971986c",
+      "name": "Paye ? #2",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        500
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a84d6ce0-eb62-49e0-8777-4732792f9942",
+      "name": "Fin - Paye #2",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{$('Config client').item.json.whatsapp_phone_id}}/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$('Config client').item.json.whatsapp_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"to\": \"{{$('Normaliser donnees checkout').item.json.client_telephone}}\",\n  \"type\": \"text\",\n  \"text\": {\"body\": \"Bonjour {{$('Normaliser donnees checkout').item.json.client_nom}}, votre panier vous attend toujours ! Utilisez le code {{$('Config client').item.json.discount_code}} pour -10%: {{$('Normaliser donnees checkout').item.json.checkout_url}}\"}\n}"
+      },
+      "id": "fd5a7055-1b0a-4138-a9b4-de756abbabd6",
+      "name": "WhatsApp relance J+24h",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        620
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 48,
+        "unit": "hours"
+      },
+      "id": "56c4ba29-ed11-417b-96e0-d01277665795",
+      "name": "Attendre 48h (total J+72h)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://{{$('Config client').item.json.store_domain}}/admin/api/2024-01/orders.json?checkout_id={{$('Normaliser donnees checkout').item.json.checkout_id}}",
+        "method": "GET",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Shopify-Access-Token",
+              "value": "={{$('Config client').item.json.shopify_api_token}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "cab92298-a6d3-4bc8-a795-21b8d9c716a1",
+      "name": "Verifier paiement #3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        620
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "23f5891c-9309-4e35-b32f-948ecd6aa295",
+              "leftValue": "={{$json.orders?.length}}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "3bd53588-7cfc-4659-946b-7ea5c1dfb665",
+      "name": "Paye ? #3",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        620
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "070fecc5-0195-47c7-bb87-e016212e2ffb",
+      "name": "Fin - Paye #3",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2720,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$('Config client').item.json.sender_email}}",
+        "toEmail": "={{$('Normaliser donnees checkout').item.json.client_email}}",
+        "subject": "Derniere chance : -10% sur votre panier",
+        "emailFormat": "text",
+        "text": "=Bonjour {{$('Normaliser donnees checkout').item.json.client_nom}},\n\nDernier rappel avant que votre panier expire. Code {{$('Config client').item.json.discount_code}} valable aujourd'hui uniquement:\n{{$('Normaliser donnees checkout').item.json.checkout_url}}"
+      },
+      "id": "6b69f29f-1819-49b3-b58d-fd06b50b6db0",
+      "name": "Email final J+72h",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2720,
+        740
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "ca0e91a4-9be5-41f6-b741-545e131845de",
+      "name": "Planif quotidienne 9h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -400,
+        1220
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://{{$('Config client').item.json.store_domain}}/admin/api/2024-01/customers.json?updated_at_max={{$now.minus({days:60}).toISO()}}",
+        "method": "GET",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Shopify-Access-Token",
+              "value": "={{$('Config client').item.json.shopify_api_token}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "e373ab48-06bc-44b9-bf7c-30bd4eb681a9",
+      "name": "Clients inactifs 60j+",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -160,
+        1220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "customers"
+      },
+      "id": "0370d000-0502-4685-ba10-af09a380f719",
+      "name": "Extraire liste clients",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        80,
+        1220
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "ef7c3f21-6810-4f7f-a75c-16dabf9f14cb",
+      "name": "Boucle clients (1 par 1)",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        320,
+        1220
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "dae41a22-adae-45d5-951b-6c0c01564da0",
+              "leftValue": "={{$json.email}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "411dc5d2-3d3f-4b73-a370-9244e045db48",
+      "name": "A un email ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        560,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{$('Config client').item.json.sender_email}}",
+        "toEmail": "={{$json.email}}",
+        "subject": "On vous a manque ! Une offre rien que pour vous",
+        "emailFormat": "text",
+        "text": "=Bonjour {{$json.first_name}},\n\nCa fait un moment ! Profitez de {{$('Config client').item.json.discount_code}} pour -10% sur votre prochaine commande."
+      },
+      "id": "168eba79-8863-4e75-86b6-2f55753a346d",
+      "name": "Email winback",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{$('Config client').item.json.whatsapp_phone_id}}/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$('Config client').item.json.whatsapp_token}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"to\": \"{{$json.phone}}\",\n  \"type\": \"text\",\n  \"text\": {\"body\": \"Bonjour {{$json.first_name}}, ca fait un moment ! Profitez de {{$('Config client').item.json.discount_code}} pour -10% sur votre prochaine commande.\"}\n}"
+      },
+      "id": "7ccb0696-222d-4277-8f9c-386186f0556a",
+      "name": "WhatsApp winback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        1220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "seconds"
+      },
+      "id": "3d0c0a84-2fb5-4715-be11-62a64bd3cdd6",
+      "name": "Attendre 1s (rate limit)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        1220
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook panier abandonne": {
+      "main": [
+        [
+          {
+            "node": "Normaliser donnees checkout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliser donnees checkout": {
+      "main": [
+        [
+          {
+            "node": "Attendre 1h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 1h": {
+      "main": [
+        [
+          {
+            "node": "Verifier paiement #1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifier paiement #1": {
+      "main": [
+        [
+          {
+            "node": "Paye ? #1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paye ? #1": {
+      "main": [
+        [
+          {
+            "node": "Fin - Paye #1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email relance J+1h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email relance J+1h": {
+      "main": [
+        [
+          {
+            "node": "Attendre 23h (total J+24h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 23h (total J+24h)": {
+      "main": [
+        [
+          {
+            "node": "Verifier paiement #2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifier paiement #2": {
+      "main": [
+        [
+          {
+            "node": "Paye ? #2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paye ? #2": {
+      "main": [
+        [
+          {
+            "node": "Fin - Paye #2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WhatsApp relance J+24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp relance J+24h": {
+      "main": [
+        [
+          {
+            "node": "Attendre 48h (total J+72h)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 48h (total J+72h)": {
+      "main": [
+        [
+          {
+            "node": "Verifier paiement #3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifier paiement #3": {
+      "main": [
+        [
+          {
+            "node": "Paye ? #3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paye ? #3": {
+      "main": [
+        [
+          {
+            "node": "Fin - Paye #3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email final J+72h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planif quotidienne 9h": {
+      "main": [
+        [
+          {
+            "node": "Clients inactifs 60j+",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clients inactifs 60j+": {
+      "main": [
+        [
+          {
+            "node": "Extraire liste clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire liste clients": {
+      "main": [
+        [
+          {
+            "node": "Boucle clients (1 par 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Boucle clients (1 par 1)": {
+      "main": [
+        [],
+        [
+          {
+            "node": "A un email ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A un email ?": {
+      "main": [
+        [
+          {
+            "node": "Email winback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WhatsApp winback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email winback": {
+      "main": [
+        [
+          {
+            "node": "Attendre 1s (rate limit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp winback": {
+      "main": [
+        [
+          {
+            "node": "Attendre 1s (rate limit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 1s (rate limit)": {
+      "main": [
+        [
+          {
+            "node": "Boucle clients (1 par 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

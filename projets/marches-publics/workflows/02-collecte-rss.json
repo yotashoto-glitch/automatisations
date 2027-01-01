@@ -1,0 +1,347 @@
+{
+  "id": "marchesCollecte02",
+  "name": "Marches - 2 Collecte RSS",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "d2171747-04fb-547f-b375-7e120640aaef",
+      "name": "Planification 6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1332f120-2d79-5f08-b423-8c12fe7ce95c",
+      "name": "Lancement manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT valeur FROM config WHERE cle = 'main'",
+        "options": {}
+      },
+      "id": "9e3809f0-61c4-500a-bbf1-ebbc1079cdbe",
+      "name": "Lire config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pgMarchesCred01",
+          "name": "Postgres marches"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Lire config').first().json.valeur;\n\nconst flux = (cfg.collecte && cfg.collecte.flux_rss) || [];\nreturn flux.map(u => ({ json: { url: u } }));\n"
+      },
+      "id": "695915e9-da98-5216-87c5-757809d294fa",
+      "name": "Liste flux",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "83375fa8-4f89-5420-b0c1-bbf90a587255",
+      "name": "Lire flux RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        680,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT reference FROM appels_offres",
+        "options": {}
+      },
+      "id": "2b451680-5165-52d4-b8a2-8292e08eee2b",
+      "name": "References existantes",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        900,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pgMarchesCred01",
+          "name": "Postgres marches"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "function lit(v) {\n  if (v === null || v === undefined || v === '') return 'NULL';\n  const s = String(v).replace(/\\u0000/g, '').replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\").replace(/\\$/g, '\\\\x24');\n  return \"E'\" + s + \"'\";\n}\nfunction num(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Number.isFinite(v) ? v : null;\n  const n = parseFloat(String(v).replace(/[\\s\\u00a0\\u202f]/g, '').replace(',', '.').replace(/[^0-9.\\-]/g, ''));\n  return Number.isFinite(n) ? n : null;\n}\nfunction dateIso(v) {\n  if (!v) return null;\n  const s = String(v).trim();\n  let m = s.match(/(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return m[1] + '-' + m[2] + '-' + m[3];\n  m = s.match(/(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{4})/);\n  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');\n  return null;\n}\nfunction parseJson(s) {\n  if (s && typeof s === 'object') return s;\n  if (typeof s !== 'string') return null;\n  s = s.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n  try { return JSON.parse(s); } catch (e) {\n    const a = s.indexOf('{'), b = s.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) {} }\n    return null;\n  }\n}\nfunction hash(s) {\n  let h = 5381;\n  for (let i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; }\n  return (h >>> 0).toString(36);\n}\nconst cfg = $('Lire config').first().json.valeur;\n\nconst col = cfg.collecte;\nconst existants = new Set($input.all().map(i => i.json.reference).filter(Boolean));\nconst kw = (col.mots_cles || []).map(s => String(s).toLowerCase());\nconst out = [];\nfor (const it of $('Lire flux RSS').all()) {\n  const j = it.json || {};\n  const titre = j.title || '';\n  const lien = j.link || '';\n  const contenu = j.contentSnippet || j.content || '';\n  const reference = 'RSS-' + hash(String(j.guid || lien || titre));\n  if (!titre && !contenu) continue;\n  if (existants.has(reference)) continue;\n  if (kw.length && !kw.some(k => (titre + ' ' + contenu).toLowerCase().includes(k))) continue;\n  out.push({ json: { reference, titre, source_url: lien, texte: (titre + '\\n\\n' + contenu).trim(),\n    is_pdf: /\\.pdf(\\?|#|$)/i.test(lien) } });\n  if (out.length >= (col.max_par_execution || 5)) break;\n}\nreturn out;\n"
+      },
+      "id": "9e5e2b31-80b5-5853-80c8-6a3471c3c598",
+      "name": "Filtre nouveaux",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_pdf }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "1731535b-8e27-55e1-a6fc-c8270f41ff8d",
+      "name": "Lien PDF ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.source_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "id": "6c013025-b06b-5c90-b879-44527c03986d",
+      "name": "Telecharger PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Lire config').first().json.valeur.collecte.url_ingestion }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "reference",
+              "value": "={{ $('Filtre nouveaux').item.json.reference }}"
+            },
+            {
+              "name": "titre",
+              "value": "={{ $('Filtre nouveaux').item.json.titre }}"
+            },
+            {
+              "name": "source_url",
+              "value": "={{ $('Filtre nouveaux').item.json.source_url }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 20000
+            }
+          }
+        }
+      },
+      "id": "cd892cab-8892-520a-850c-528c2dcea442",
+      "name": "Envoyer PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Lire config').first().json.valeur.collecte.url_ingestion }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reference: $json.reference, titre: $json.titre, source_url: $json.source_url, texte: $json.texte }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 20000
+            }
+          }
+        }
+      },
+      "id": "653cb499-7ccb-5554-848f-686661295a26",
+      "name": "Envoyer texte",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Planification 6h": {
+      "main": [
+        [
+          {
+            "node": "Lire config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lancement manuel": {
+      "main": [
+        [
+          {
+            "node": "Lire config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire config": {
+      "main": [
+        [
+          {
+            "node": "Liste flux",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Liste flux": {
+      "main": [
+        [
+          {
+            "node": "Lire flux RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire flux RSS": {
+      "main": [
+        [
+          {
+            "node": "References existantes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "References existantes": {
+      "main": [
+        [
+          {
+            "node": "Filtre nouveaux",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtre nouveaux": {
+      "main": [
+        [
+          {
+            "node": "Lien PDF ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lien PDF ?": {
+      "main": [
+        [
+          {
+            "node": "Telecharger PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Envoyer texte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telecharger PDF": {
+      "main": [
+        [
+          {
+            "node": "Envoyer PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "_avertissement": "CONTENU FICTIF DE DÉMONSTRATION pour « Cabinet Démo Assurances ». À remplacer par la documentation réelle du client (délais, garanties, procédures de son cabinet).",
+  "documents": [
+    {
+      "id": 1,
+      "titre": "Déclarer un accident de la route",
+      "texte": "Remplir un constat amiable avec l'autre conducteur, prendre des photos des véhicules et du lieu, noter les coordonnées des témoins. Déclarer le sinistre au cabinet dans les 5 jours ouvrés (délai habituel, à vérifier dans le contrat). En cas de blessé, appeler les secours en priorité."
+    },
+    {
+      "id": 2,
+      "titre": "Dégât des eaux : premiers réflexes",
+      "texte": "Couper l'arrivée d'eau si possible, protéger les biens et l'électricité, prendre des photos des dégâts, ne pas jeter les objets abîmés. Remplir un constat dégât des eaux avec le voisin concerné. Déclarer le sinistre au cabinet dans les 5 jours ouvrés (délai habituel, à vérifier dans le contrat). Un conseiller rappelle le client dans la journée pour un sinistre urgent."
+    },
+    {
+      "id": 3,
+      "titre": "Bris de glace (pare-brise)",
+      "texte": "Prévenir le cabinet avant toute réparation. Pièces à fournir : carte grise, photos de l'impact, numéro de contrat. La franchise dépend du contrat. Un réparateur agréé peut être proposé."
+    },
+    {
+      "id": 4,
+      "titre": "Vol ou cambriolage",
+      "texte": "Déposer plainte au commissariat ou à la gendarmerie, puis déclarer le vol au cabinet dans les 2 jours ouvrés (délai habituel, à vérifier dans le contrat). Fournir une liste des objets volés avec factures ou photos si possible."
+    },
+    {
+      "id": 5,
+      "titre": "Résiliation d'un contrat",
+      "texte": "Pour l'assurance auto et habitation, après un an de contrat, la résiliation est possible à tout moment (à confirmer selon le contrat). La demande se fait par courrier, email ou formulaire. Avant de partir, le client peut demander un rendez-vous pour réviser ses garanties ou son tarif. Le nouvel assureur peut aussi se charger des démarches."
+    },
+    {
+      "id": 6,
+      "titre": "Renouvellement et échéance",
+      "texte": "Le cabinet adresse l'avis d'échéance avant la date de renouvellement. Le client peut demander à modifier ses garanties, sa franchise ou ses options au moment du renouvellement. Toute modification est confirmée par écrit par un conseiller."
+    },
+    {
+      "id": 7,
+      "titre": "Demande de devis assurance auto",
+      "texte": "Informations nécessaires : date de naissance et ancienneté du permis, relevé d'informations (bonus-malus) de l'assureur précédent, carte grise du véhicule, usage (privé ou professionnel), adresse de stationnement. Le cabinet répond sous 48 heures ouvrées (délai fictif de démonstration)."
+    },
+    {
+      "id": 8,
+      "titre": "Demande de devis assurance habitation",
+      "texte": "Informations nécessaires : adresse, surface et nombre de pièces, statut (propriétaire ou locataire), valeur estimée du mobilier, présence d'alarme. Le cabinet répond sous 48 heures ouvrées (délai fictif de démonstration)."
+    },
+    {
+      "id": 9,
+      "titre": "Attestation d'assurance",
+      "texte": "Une attestation d'assurance (habitation, auto) est envoyée par email sous 24 heures ouvrées sur simple demande (délai fictif de démonstration). Pour un changement d'adresse, indiquer la nouvelle adresse et la date du déménagement."
+    },
+    {
+      "id": 10,
+      "titre": "Réclamation ou retard de remboursement",
+      "texte": "Le client peut adresser une réclamation écrite au cabinet, qui la transmet à l'assureur. Si aucune solution n'est trouvée, le client peut saisir le médiateur de l'assurance. Un conseiller reprend le dossier en priorité lorsque le client exprime un fort mécontentement."
+    },
+    {
+      "id": 11,
+      "titre": "Horaires et assistance",
+      "texte": "Le cabinet est ouvert du lundi au vendredi de 9 h à 18 h (horaires fictifs de démonstration). En dehors de ces horaires, l'assistance 24 h/24 se joint au numéro indiqué sur l'attestation ou le contrat du client."
+    }
+  ]
+}

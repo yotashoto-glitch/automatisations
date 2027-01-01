@@ -1,0 +1,74 @@
+{
+  "infra": {
+    "reseau": "reseau-n8n",
+    "postgres_container": "postgres",
+    "postgres_image": "pgvector/pgvector:pg18",
+    "postgres_password": "change_moi",
+    "postgres_volume": "postgres_data",
+    "n8n_container": "n8n",
+    "n8n_port": 5678,
+    "n8n_encryption_key": "change_cette_cle_longue_et_secrete",
+    "fuseau": "Africa/Porto-Novo",
+    "adminer": true,
+    "adminer_port": 8080
+  },
+  "app": {
+    "ollama_url": "http://host.docker.internal:11434",
+    "modele_embedding": "nomic-embed-text",
+    "dimension_embedding": 768,
+    "modele_texte": "qwen2.5:3b",
+    "num_ctx": 8192,
+    "texte_max_llm": 12000,
+    "decoupage": {
+      "taille": 1000,
+      "chevauchement": 150,
+      "max_chunks": 200
+    },
+    "decision": {
+      "api": "ollama",
+      "url": "http://host.docker.internal:11434",
+      "modele": "laya",
+      "cle_api": ""
+    },
+    "seuil_go": 70,
+    "seuil_a_voir": 40,
+    "profil": {
+      "nom_entreprise": "A COMPLETER",
+      "secteurs_cibles": [
+        "informatique",
+        "numérique",
+        "communication",
+        "formation"
+      ],
+      "mots_cles_inclus": [
+        "logiciel",
+        "site web",
+        "vidéo",
+        "formation",
+        "automatisation"
+      ],
+      "mots_cles_exclus": [
+        "voirie",
+        "génie civil",
+        "construction",
+        "assainissement"
+      ],
+      "zones": [],
+      "montant_min": 0,
+      "montant_max": 0,
+      "delai_min_jours": 7
+    },
+    "collecte": {
+      "flux_rss": [],
+      "mots_cles": [],
+      "max_par_execution": 5,
+      "url_ingestion": "http://localhost:5678/webhook/marches-ingestion"
+    },
+    "recherche": {
+      "top_k": 6
+    },
+    "prompt_extraction": "Tu es un assistant spécialisé dans l'analyse d'appels d'offres et de marchés publics. Lis le document et réponds UNIQUEMENT par un objet JSON valide, sans commentaire ni texte autour. N'invente rien : si une information n'apparaît pas dans le document, mets null (ou [] pour une liste). Montants : nombre seul, sans espaces ni devise. Dates : format AAAA-MM-JJ. Schéma attendu : {\"titre\": string|null, \"autorite\": string|null, \"reference\": string|null, \"objet\": string|null, \"secteur\": string|null, \"lieu\": string|null, \"type_marche\": \"travaux\"|\"fournitures\"|\"services\"|\"prestations intellectuelles\"|\"autre\"|null, \"montant_estime\": number|null, \"devise\": string|null, \"date_limite\": string|null, \"delai_execution\": string|null, \"criteres_attribution\": [string], \"pieces_exigees\": [string], \"conditions_participation\": [string], \"garantie_soumission\": string|null, \"mots_cles\": [string], \"resume\": string}. Le résumé fait 3 phrases maximum.",
+    "prompt_decision": "Tu es un modèle d'aide à la décision pour des appels d'offres. Tu reçois : le profil de l'entreprise, les informations extraites d'un appel d'offres et une pré-analyse par règles. Décide si l'entreprise doit répondre. Réponds UNIQUEMENT par un JSON valide : {\"decision\": \"GO\" | \"A_VOIR\" | \"NO_GO\", \"score\": nombre entre 0 et 100, \"raisons\": [3 raisons courtes maximum]}. Sois prudent : si le montant, la date ou le périmètre sont inconnus, préfère A_VOIR.",
+    "prompt_reponse": "Tu aides à rédiger un brouillon de réponse à un appel d'offres. Utilise UNIQUEMENT les extraits fournis (documents et anciens dossiers indexés). Si une information manque, écris [À COMPLÉTER : ...]. Rédige en français, de façon structurée et professionnelle, et cite la référence des extraits utilisés."
+  }
+}
