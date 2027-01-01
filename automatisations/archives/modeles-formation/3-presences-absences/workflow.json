@@ -1,0 +1,232 @@
+{
+  "name": "3 - Présences et alertes absences",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "scan-presence",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-scan",
+      "name": "Scan QR code (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET_PRESENCES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Presences",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "student_id": "={{ $json.query.student_id }}",
+            "cours": "={{ $json.query.cours }}",
+            "date": "={{ $now.toISODate() }}",
+            "heure": "={{ $now.toFormat('HH:mm') }}"
+          }
+        }
+      },
+      "id": "log-presence",
+      "name": "Enregistrer présence (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trigger-weekly-check",
+      "name": "Vérif hebdo des absences",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET_PRESENCES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Emargement_Attendu",
+          "mode": "name"
+        }
+      },
+      "id": "read-expected",
+      "name": "Lire liste attendue (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET_PRESENCES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Presences",
+          "mode": "name"
+        }
+      },
+      "id": "read-actual",
+      "name": "Lire présences réelles (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        440,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compare la liste attendue (tous les cours de la semaine x tous les étudiants)\n// avec les présences réelles enregistrées, et calcule le nb d'absences par étudiant.\nconst SEUIL_ALERTE = 3;\n\nconst expected = $items('Lire liste attendue (Sheets)').map(i => i.json);\nconst actual = $items('Lire présences réelles (Sheets)').map(i => i.json);\n\nconst presentSet = new Set(actual.map(a => a.student_id + '|' + a.cours + '|' + a.date));\n\nconst absencesParEtudiant = {};\n\nfor (const e of expected) {\n  const key = e.student_id + '|' + e.cours + '|' + e.date;\n  if (!presentSet.has(key)) {\n    if (!absencesParEtudiant[e.student_id]) {\n      absencesParEtudiant[e.student_id] = { student_id: e.student_id, nom: e.nom, prenom: e.prenom, whatsapp: e.whatsapp, email: e.email, nb_absences: 0 };\n    }\n    absencesParEtudiant[e.student_id].nb_absences += 1;\n  }\n}\n\nconst alertes = Object.values(absencesParEtudiant).filter(s => s.nb_absences >= SEUIL_ALERTE);\n\nreturn alertes.map(a => ({ json: a }));"
+      },
+      "id": "code-count-absences",
+      "name": "Calculer absences (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.green-api.com/waInstanceREMPLACER/sendMessage/REMPLACER_TOKEN",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chatId: $json.whatsapp + \"@c.us\", message: \"Bonjour \" + $json.prenom + \", vous cumulez \" + $json.nb_absences + \" absences non justifiées ce trimestre. Merci de régulariser votre situation auprès de l'administration.\" }) }}"
+      },
+      "id": "whatsapp-alert",
+      "name": "Alerter étudiant (WhatsApp)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "REMPLACER_EMAIL_CHEF_DEPARTEMENT",
+        "subject": "={{ \"Alerte absences : \" + $json.nom + \" \" + $json.prenom }}",
+        "emailFormat": "text",
+        "text": "={{ $json.prenom + \" \" + $json.nom + \" cumule \" + $json.nb_absences + \" absences ce trimestre.\" }}"
+      },
+      "id": "email-chef-absences",
+      "name": "Copie chef de département (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Scan QR code (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer présence (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vérif hebdo des absences": {
+      "main": [
+        [
+          {
+            "node": "Lire liste attendue (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire liste attendue (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Lire présences réelles (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire présences réelles (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Calculer absences (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer absences (Code)": {
+      "main": [
+        [
+          {
+            "node": "Alerter étudiant (WhatsApp)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Copie chef de département (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

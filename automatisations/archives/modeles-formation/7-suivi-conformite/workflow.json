@@ -1,0 +1,181 @@
+{
+  "name": "7 - Suivi de conformité",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trigger-daily-conformite",
+      "name": "Vérif quotidienne",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_ID_SHEET_CONFORMITE",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Conformite",
+          "mode": "name"
+        }
+      },
+      "id": "read-conformite",
+      "name": "Lire dossiers conformité (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calcule, pour chaque étudiant, les documents expirés ou proches de l'expiration\nconst SEUIL_ALERTE_JOURS = 30;\nconst today = new Date();\nconst DOCS = ['vaccin', 'background_check', 'certification_rcp'];\n\nconst resultats = [];\n\nfor (const row of items.map(i => i.json)) {\n  const alertes = [];\n  const expires = [];\n  for (const doc of DOCS) {\n    const dateExp = row[doc + '_expiration'];\n    if (!dateExp) continue;\n    const jours = Math.floor((new Date(dateExp) - today) / (1000 * 60 * 60 * 24));\n    if (jours < 0) expires.push(doc);\n    else if (jours <= SEUIL_ALERTE_JOURS) alertes.push({ doc, jours_restants: jours });\n  }\n  if (alertes.length > 0 || expires.length > 0) {\n    resultats.push({\n      json: {\n        student_id: row.student_id,\n        nom: row.nom,\n        prenom: row.prenom,\n        email: row.email,\n        whatsapp: row.whatsapp,\n        documents_a_renouveler: alertes,\n        documents_expires: expires\n      }\n    });\n  }\n}\n\nreturn resultats;"
+      },
+      "id": "code-check-expirations",
+      "name": "Détecter expirations (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.documents_expires.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-deja-expire",
+      "name": "Déjà expiré ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "REMPLACER_EMAIL_CHEF_DEPARTEMENT",
+        "subject": "={{ \"URGENT - Document expiré : \" + $json.nom + \" \" + $json.prenom }}",
+        "emailFormat": "text",
+        "text": "={{ $json.prenom + \" \" + $json.nom + \" a un ou plusieurs documents expirés : \" + JSON.stringify($json.documents_expires) + \". Stage à suspendre le temps de régularisation.\" }}"
+      },
+      "id": "email-chef-expire",
+      "name": "Alerter chef (document expiré)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.green-api.com/waInstanceREMPLACER/sendMessage/REMPLACER_TOKEN",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chatId: $json.whatsapp + \"@c.us\", message: \"Bonjour \" + $json.prenom + \", certains de vos documents obligatoires approchent de l'expiration : \" + JSON.stringify($json.documents_a_renouveler.map(d => d.doc)) + \". Merci de les renouveler rapidement.\" }) }}"
+      },
+      "id": "whatsapp-relance-conformite",
+      "name": "Relancer étudiant (WhatsApp)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Vérif quotidienne": {
+      "main": [
+        [
+          {
+            "node": "Lire dossiers conformité (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire dossiers conformité (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Détecter expirations (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Détecter expirations (Code)": {
+      "main": [
+        [
+          {
+            "node": "Déjà expiré ?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Relancer étudiant (WhatsApp)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Déjà expiré ?": {
+      "main": [
+        [
+          {
+            "node": "Alerter chef (document expiré)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

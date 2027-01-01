@@ -1,0 +1,569 @@
+{
+  "id": "marchesIngest01",
+  "name": "Marches - 1 Ingestion et decision",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "marches-ingestion",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "8b4a5022-6f1f-5d56-ab28-78b57a8b25b7",
+      "name": "Webhook Ingestion",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "1a3f3324-a9e6-50c7-8130-1dffe38d4613"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT valeur FROM config WHERE cle = 'main'",
+        "options": {}
+      },
+      "id": "9e3809f0-61c4-500a-bbf1-ebbc1079cdbe",
+      "name": "Lire config",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        220,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pgMarchesCred01",
+          "name": "Postgres marches"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const wb = $('Webhook Ingestion').first();\nconst has = !!(wb.binary && Object.keys(wb.binary).length > 0);\nreturn [{ json: { has_file: has }, binary: wb.binary || {} }];\n"
+      },
+      "id": "05d4d29b-d0eb-5683-bfea-45759cd432e5",
+      "name": "Config et fichier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.has_file }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "016d805f-71b7-52db-b06b-f388fb52b044",
+      "name": "Fichier present ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "id": "bc430b6e-93fc-55a7-a631-71160b03944c",
+      "name": "Extraire PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function lit(v) {\n  if (v === null || v === undefined || v === '') return 'NULL';\n  const s = String(v).replace(/\\u0000/g, '').replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\").replace(/\\$/g, '\\\\x24');\n  return \"E'\" + s + \"'\";\n}\nfunction num(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Number.isFinite(v) ? v : null;\n  const n = parseFloat(String(v).replace(/[\\s\\u00a0\\u202f]/g, '').replace(',', '.').replace(/[^0-9.\\-]/g, ''));\n  return Number.isFinite(n) ? n : null;\n}\nfunction dateIso(v) {\n  if (!v) return null;\n  const s = String(v).trim();\n  let m = s.match(/(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return m[1] + '-' + m[2] + '-' + m[3];\n  m = s.match(/(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{4})/);\n  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');\n  return null;\n}\nfunction parseJson(s) {\n  if (s && typeof s === 'object') return s;\n  if (typeof s !== 'string') return null;\n  s = s.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n  try { return JSON.parse(s); } catch (e) {\n    const a = s.indexOf('{'), b = s.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) {} }\n    return null;\n  }\n}\nfunction hash(s) {\n  let h = 5381;\n  for (let i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; }\n  return (h >>> 0).toString(36);\n}\nconst cfg = $('Lire config').first().json.valeur;\n\nconst body = $('Webhook Ingestion').first().json.body || {};\nlet texte = String($input.first().json.text || body.texte || '');\ntexte = texte.replace(/\\r/g, '').replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\nif (texte.length < 50) {\n  throw new Error('Texte vide ou trop court. PDF scanné (image) ? Convertis-le en PDF texte (OCR) ou envoie le texte dans le champ \"texte\".');\n}\nconst reference = String(body.reference || '').trim() || ('AUTO-' + hash(texte.slice(0, 5000)));\nconst taille = cfg.decoupage.taille, chev = cfg.decoupage.chevauchement, max = cfg.decoupage.max_chunks;\nconst chunks = [];\nlet i = 0;\nwhile (i < texte.length && chunks.length < max) {\n  let fin = Math.min(i + taille, texte.length);\n  if (fin < texte.length) {\n    const coupe = Math.max(texte.lastIndexOf('\\n\\n', fin), texte.lastIndexOf('. ', fin));\n    if (coupe > i + taille * 0.5) fin = coupe + 1;\n  }\n  const morceau = texte.slice(i, fin).trim();\n  if (morceau.length > 20) chunks.push(morceau);\n  if (fin >= texte.length) break;\n  i = Math.max(fin - chev, i + 1);\n}\nconst dateLimite = dateIso(body.date_limite);\nconst sql = \"WITH r AS (INSERT INTO appels_offres (reference, titre, autorite, source_url, date_limite, statut) VALUES (\"\n  + lit(reference) + \", \" + lit(body.titre) + \", \" + lit(body.autorite) + \", \" + lit(body.source_url) + \", \"\n  + (dateLimite ? lit(dateLimite) + \"::date\" : \"NULL\") + \", 'en_cours') \"\n  + \"ON CONFLICT (reference) DO UPDATE SET titre = COALESCE(EXCLUDED.titre, appels_offres.titre), \"\n  + \"autorite = COALESCE(EXCLUDED.autorite, appels_offres.autorite), \"\n  + \"source_url = COALESCE(EXCLUDED.source_url, appels_offres.source_url), \"\n  + \"date_limite = COALESCE(EXCLUDED.date_limite, appels_offres.date_limite), \"\n  + \"statut = 'en_cours', maj_le = now() RETURNING id), \"\n  + \"d AS (DELETE FROM chunks WHERE appel_id IN (SELECT id FROM r)) SELECT id FROM r\";\nreturn [{ json: {\n  sql_upsert: sql, reference, chunks,\n  nb_caracteres: texte.length,\n  texte_llm: texte.slice(0, cfg.texte_max_llm),\n  meta: { titre: body.titre || null, autorite: body.autorite || null, source_url: body.source_url || null, date_limite: dateLimite }\n} }];\n"
+      },
+      "id": "90ec9c0e-dd65-575d-abbd-f238cc6bb440",
+      "name": "Prepare texte",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.sql_upsert }}",
+        "options": {}
+      },
+      "id": "6cb87f0c-d93c-59cc-8365-dd8d5510f770",
+      "name": "Upsert appel",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pgMarchesCred01",
+          "name": "Postgres marches"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Lire config').first().json.valeur;\n\nconst p = $('Prepare texte').first().json;\nconst id = $input.first().json.id;\nreturn [{ json: { appel_id: id,\n  url: cfg.ollama_url.replace(/\\/$/, '') + '/api/embed',\n  body: { model: cfg.modele_embedding, input: p.chunks, truncate: true } } }];\n"
+      },
+      "id": "c3596158-d064-5a80-b75b-3dc27423775a",
+      "name": "Prepare embeddings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 900000
+        }
+      },
+      "id": "cbefcd35-873c-557d-8348-d2970efa03a3",
+      "name": "Embeddings Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function lit(v) {\n  if (v === null || v === undefined || v === '') return 'NULL';\n  const s = String(v).replace(/\\u0000/g, '').replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\").replace(/\\$/g, '\\\\x24');\n  return \"E'\" + s + \"'\";\n}\nfunction num(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Number.isFinite(v) ? v : null;\n  const n = parseFloat(String(v).replace(/[\\s\\u00a0\\u202f]/g, '').replace(',', '.').replace(/[^0-9.\\-]/g, ''));\n  return Number.isFinite(n) ? n : null;\n}\nfunction dateIso(v) {\n  if (!v) return null;\n  const s = String(v).trim();\n  let m = s.match(/(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return m[1] + '-' + m[2] + '-' + m[3];\n  m = s.match(/(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{4})/);\n  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');\n  return null;\n}\nfunction parseJson(s) {\n  if (s && typeof s === 'object') return s;\n  if (typeof s !== 'string') return null;\n  s = s.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n  try { return JSON.parse(s); } catch (e) {\n    const a = s.indexOf('{'), b = s.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) {} }\n    return null;\n  }\n}\nfunction hash(s) {\n  let h = 5381;\n  for (let i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; }\n  return (h >>> 0).toString(36);\n}\nconst cfg = $('Lire config').first().json.valeur;\n\nconst emb = $input.first().json.embeddings;\nconst p = $('Prepare texte').first().json;\nconst id = $('Prepare embeddings').first().json.appel_id;\nif (!Array.isArray(emb) || emb.length !== p.chunks.length) {\n  throw new Error('Réponse embeddings invalide : le modèle \"' + cfg.modele_embedding + '\" existe-t-il dans Ollama (ollama list) ?');\n}\nif (emb[0].length !== cfg.dimension_embedding) {\n  throw new Error('Dimension ' + emb[0].length + ' différente de dimension_embedding (' + cfg.dimension_embedding + '). Corrige config.json, puis recrée la table chunks (voir README, section Changer de modèle d\\'embedding).');\n}\nconst rows = p.chunks.map((c, k) => '(' + id + ', ' + k + ', ' + lit(c) + \", '[\" + emb[k].join(',') + \"]'::vector)\").join(',\\n');\nconst sql = 'WITH ins AS (INSERT INTO chunks (appel_id, position, contenu, embedding) VALUES\\n' + rows + '\\nRETURNING 1) SELECT count(*)::int AS nb FROM ins';\nreturn [{ json: { sql } }];\n"
+      },
+      "id": "24bc484e-d5ac-59ff-812b-f005cd5ea962",
+      "name": "SQL chunks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.sql }}",
+        "options": {}
+      },
+      "id": "b306893f-4cc2-5c90-814e-41c911de5c4c",
+      "name": "Inserer chunks",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2200,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pgMarchesCred01",
+          "name": "Postgres marches"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Lire config').first().json.valeur;\n\nconst p = $('Prepare texte').first().json;\nreturn [{ json: {\n  url: cfg.ollama_url.replace(/\\/$/, '') + '/api/chat',\n  body: { model: cfg.modele_texte, stream: false, format: 'json',\n    options: { temperature: 0, num_ctx: cfg.num_ctx },\n    messages: [ { role: 'system', content: cfg.prompt_extraction }, { role: 'user', content: p.texte_llm } ] } } }];\n"
+      },
+      "id": "6d434cdf-aa58-56d9-ab02-c4c00686019f",
+      "name": "Prepare extraction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 900000
+        }
+      },
+      "id": "08fc19c0-5c65-576c-9d98-59e36a74a111",
+      "name": "Extraction criteres LLM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "function lit(v) {\n  if (v === null || v === undefined || v === '') return 'NULL';\n  const s = String(v).replace(/\\u0000/g, '').replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\").replace(/\\$/g, '\\\\x24');\n  return \"E'\" + s + \"'\";\n}\nfunction num(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Number.isFinite(v) ? v : null;\n  const n = parseFloat(String(v).replace(/[\\s\\u00a0\\u202f]/g, '').replace(',', '.').replace(/[^0-9.\\-]/g, ''));\n  return Number.isFinite(n) ? n : null;\n}\nfunction dateIso(v) {\n  if (!v) return null;\n  const s = String(v).trim();\n  let m = s.match(/(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return m[1] + '-' + m[2] + '-' + m[3];\n  m = s.match(/(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{4})/);\n  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');\n  return null;\n}\nfunction parseJson(s) {\n  if (s && typeof s === 'object') return s;\n  if (typeof s !== 'string') return null;\n  s = s.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n  try { return JSON.parse(s); } catch (e) {\n    const a = s.indexOf('{'), b = s.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) {} }\n    return null;\n  }\n}\nfunction hash(s) {\n  let h = 5381;\n  for (let i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; }\n  return (h >>> 0).toString(36);\n}\nconst cfg = $('Lire config').first().json.valeur;\n\nconst raw = $input.first().json;\nconst txt = (raw.message && raw.message.content) || raw.response || '';\nconst j = parseJson(txt);\nconst echec = !j;\nconst c = j || {};\nconst arr = (v) => Array.isArray(v) ? v.map(String).filter(Boolean) : (v ? [String(v)] : []);\nconst p = $('Prepare texte').first().json;\nconst crit = {\n  titre: c.titre || p.meta.titre || null,\n  autorite: c.autorite || p.meta.autorite || null,\n  reference_document: c.reference || null,\n  objet: c.objet || null,\n  secteur: c.secteur || null,\n  lieu: c.lieu || null,\n  type_marche: c.type_marche || null,\n  montant_estime: num(c.montant_estime),\n  devise: c.devise || null,\n  date_limite: dateIso(c.date_limite) || p.meta.date_limite || null,\n  delai_execution: c.delai_execution || null,\n  criteres_attribution: arr(c.criteres_attribution),\n  pieces_exigees: arr(c.pieces_exigees),\n  conditions_participation: arr(c.conditions_participation),\n  garantie_soumission: c.garantie_soumission || null,\n  mots_cles: arr(c.mots_cles),\n  resume: c.resume || null,\n  extraction_echec: echec\n};\n// ---- pré-analyse par règles (profil dans config)\nconst prof = cfg.profil;\nconst low = (s) => String(s || '').toLowerCase();\nconst corpus = low([crit.titre, crit.objet, crit.secteur, crit.resume, crit.mots_cles.join(' '), p.texte_llm.slice(0, 4000)].join(' '));\nlet score = 50; const motifs = []; let bloquant = false;\nif ((prof.secteurs_cibles || []).some(s => corpus.includes(low(s)))) { score += 15; motifs.push('Secteur dans le périmètre (+15)'); }\nconst inc = (prof.mots_cles_inclus || []).filter(k => corpus.includes(low(k)));\nif (inc.length) { const b = Math.min(20, inc.length * 5); score += b; motifs.push('Mots-clés trouvés : ' + inc.slice(0, 5).join(', ') + ' (+' + b + ')'); }\nconst exc = (prof.mots_cles_exclus || []).filter(k => corpus.includes(low(k)));\nif (exc.length) { score -= 40; motifs.push('Mots-clés exclus : ' + exc.slice(0, 5).join(', ') + ' (-40)'); }\nif ((prof.zones || []).length && crit.lieu && !prof.zones.some(z => low(crit.lieu).includes(low(z)))) { score -= 20; motifs.push('Zone hors périmètre : ' + crit.lieu + ' (-20)'); }\nif (crit.montant_estime !== null) {\n  if (prof.montant_min > 0 && crit.montant_estime < prof.montant_min) { score -= 25; motifs.push('Montant sous le minimum (-25)'); }\n  if (prof.montant_max > 0 && crit.montant_estime > prof.montant_max) { score -= 25; motifs.push('Montant au-dessus du maximum (-25)'); }\n} else { motifs.push('Montant inconnu'); }\nif (crit.date_limite) {\n  const jours = Math.floor((new Date(crit.date_limite + 'T23:59:59') - new Date()) / 86400000);\n  if (jours < 0) { bloquant = true; motifs.push('Date limite dépassée (' + crit.date_limite + ')'); }\n  else if (jours < (prof.delai_min_jours || 0)) { score -= 20; motifs.push('Délai trop court : ' + jours + ' jour(s) (-20)'); }\n  else { motifs.push('Délai restant : ' + jours + ' jour(s)'); }\n} else { motifs.push('Date limite inconnue'); }\nif (echec) { motifs.push(\"Extraction JSON échouée : vérifie le modèle de texte\"); score = Math.min(score, 45); }\nscore = Math.max(0, Math.min(100, score));\nreturn [{ json: { appel_id: $('Prepare embeddings').first().json.appel_id, criteres: crit, regles: { score, motifs, bloquant } } }];\n"
+      },
+      "id": "a843f008-66ff-51b1-ab52-6c30395f9ff4",
+      "name": "Parse criteres",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Lire config').first().json.valeur;\n\nconst d = cfg.decision;\nconst x = $input.first().json;\nconst c = x.criteres;\nconst payload = {\n  profil: cfg.profil,\n  appel: { titre: c.titre, autorite: c.autorite, secteur: c.secteur, lieu: c.lieu, type_marche: c.type_marche,\n    montant_estime: c.montant_estime, devise: c.devise, date_limite: c.date_limite, delai_execution: c.delai_execution,\n    criteres_attribution: c.criteres_attribution, conditions_participation: c.conditions_participation,\n    pieces_exigees: c.pieces_exigees, resume: c.resume },\n  pre_analyse_regles: { score: x.regles.score, motifs: x.regles.motifs }\n};\nconst messages = [ { role: 'system', content: cfg.prompt_decision }, { role: 'user', content: JSON.stringify(payload) } ];\nconst base = d.url.replace(/\\/$/, '');\nconst headers = { 'Content-Type': 'application/json' };\nif (d.cle_api) headers.Authorization = 'Bearer ' + d.cle_api;\nlet url, body;\nif (d.api === 'openai') {\n  url = base + '/v1/chat/completions';\n  body = { model: d.modele, temperature: 0, messages };\n} else {\n  url = base + '/api/chat';\n  body = { model: d.modele, stream: false, format: 'json', options: { temperature: 0 }, messages };\n}\nreturn [{ json: { url, body, headers } }];\n"
+      },
+      "id": "7b549ab1-4fde-5770-9c26-7f5eb742aa79",
+      "name": "Prepare decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 900000
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "={{ JSON.stringify($json.headers) }}"
+      },
+      "id": "c3cf2f0c-c66a-5b01-b6f7-e9f70bb13e93",
+      "name": "Decision Laya",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "function lit(v) {\n  if (v === null || v === undefined || v === '') return 'NULL';\n  const s = String(v).replace(/\\u0000/g, '').replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"''\").replace(/\\$/g, '\\\\x24');\n  return \"E'\" + s + \"'\";\n}\nfunction num(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Number.isFinite(v) ? v : null;\n  const n = parseFloat(String(v).replace(/[\\s\\u00a0\\u202f]/g, '').replace(',', '.').replace(/[^0-9.\\-]/g, ''));\n  return Number.isFinite(n) ? n : null;\n}\nfunction dateIso(v) {\n  if (!v) return null;\n  const s = String(v).trim();\n  let m = s.match(/(\\d{4})-(\\d{2})-(\\d{2})/);\n  if (m) return m[1] + '-' + m[2] + '-' + m[3];\n  m = s.match(/(\\d{1,2})[\\/.\\-](\\d{1,2})[\\/.\\-](\\d{4})/);\n  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');\n  return null;\n}\nfunction parseJson(s) {\n  if (s && typeof s === 'object') return s;\n  if (typeof s !== 'string') return null;\n  s = s.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();\n  try { return JSON.parse(s); } catch (e) {\n    const a = s.indexOf('{'), b = s.lastIndexOf('}');\n    if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch (e2) {} }\n    return null;\n  }\n}\nfunction hash(s) {\n  let h = 5381;\n  for (let i = 0; i < s.length; i++) { h = ((h << 5) + h + s.charCodeAt(i)) | 0; }\n  return (h >>> 0).toString(36);\n}\nconst cfg = $('Lire config').first().json.valeur;\n\nconst r = $input.first().json || {};\nconst x = $('Parse criteres').first().json;\nconst c = x.criteres;\nconst txt = (r.message && r.message.content) || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || r.response || '';\nlet laya = parseJson(txt);\nlet decision = null, score = null, raisons = [], source = 'regles';\nif (laya && typeof laya === 'object') {\n  const dec = String(laya.decision || '').toUpperCase().replace(/[\\s-]+/g, '_');\n  if (['GO', 'A_VOIR', 'NO_GO'].includes(dec)) { decision = dec; source = 'laya'; }\n  const s = num(laya.score);\n  if (s !== null) score = Math.max(0, Math.min(100, Math.round(s)));\n  raisons = Array.isArray(laya.raisons) ? laya.raisons.map(String) : [];\n} else if (typeof txt === 'string' && txt) {\n  const t = txt.toUpperCase();\n  if (/NO[\\s_-]?GO/.test(t)) { decision = 'NO_GO'; source = 'laya'; }\n  else if (/A[\\s_-]?VOIR/.test(t)) { decision = 'A_VOIR'; source = 'laya'; }\n  else if (/\\bGO\\b/.test(t)) { decision = 'GO'; source = 'laya'; }\n}\nif (score === null) score = x.regles.score;\nif (!decision) {\n  decision = score >= cfg.seuil_go ? 'GO' : (score >= cfg.seuil_a_voir ? 'A_VOIR' : 'NO_GO');\n  raisons = ['Décision par règles (réponse du modèle de décision absente ou illisible)'];\n}\nif (x.regles.bloquant) { decision = 'NO_GO'; score = 0; raisons.unshift('Règle bloquante : date limite dépassée'); }\nconst motifs = { source_decision: source, raisons, regles: x.regles.motifs };\nconst id = x.appel_id;\nconst sql = 'UPDATE appels_offres SET '\n  + 'titre = COALESCE(' + lit(c.titre) + ', titre), '\n  + 'autorite = COALESCE(' + lit(c.autorite) + ', autorite), '\n  + 'date_limite = COALESCE(' + (c.date_limite ? lit(c.date_limite) + '::date' : 'NULL') + ', date_limite), '\n  + 'montant_estime = COALESCE(' + (c.montant_estime === null ? 'NULL' : c.montant_estime) + ', montant_estime), '\n  + 'criteres = ' + lit(JSON.stringify(c)) + '::jsonb, '\n  + 'resume = ' + lit(c.resume) + ', '\n  + 'decision = ' + lit(decision) + ', score = ' + score + ', '\n  + 'motifs = ' + lit(JSON.stringify(motifs)) + '::jsonb, '\n  + \"statut = 'analyse', maj_le = now() WHERE id = \" + id + ' RETURNING id, reference, titre, autorite, date_limite, decision, score';\nreturn [{ json: { sql } }];\n"
+      },
+      "id": "376ae652-4cef-5ba6-8853-5f3907c875d6",
+      "name": "Decision finale",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "={{ $json.sql }}",
+        "options": {}
+      },
+      "id": "30c2c5f2-d87c-5aad-a920-51aa13f5205f",
+      "name": "Maj appel",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        3740,
+        300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "pgMarchesCred01",
+          "name": "Postgres marches"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nif (r.decision === 'NO_GO') return [];\nconst emoji = r.decision === 'GO' ? '🟢' : '🟡';\nconst lim = r.date_limite ? String(r.date_limite).slice(0, 10) : 'inconnue';\nconst message = emoji + ' ' + r.decision + ' (' + r.score + '/100)\\n' + (r.titre || r.reference) + '\\n' + (r.autorite || '') + '\\nDate limite : ' + lim + '\\nRéf : ' + r.reference;\nreturn [{ json: { message } }];\n"
+      },
+      "id": "7a5e2432-6f99-5fe9-99df-0b6c51c835b2",
+      "name": "Message alerte",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "A_REMPLIR",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "9af2aeb0-3b2f-521f-aa67-9b8d5677957d",
+      "name": "Telegram alerte",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4180,
+        300
+      ],
+      "disabled": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Ingestion": {
+      "main": [
+        [
+          {
+            "node": "Lire config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire config": {
+      "main": [
+        [
+          {
+            "node": "Config et fichier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config et fichier": {
+      "main": [
+        [
+          {
+            "node": "Fichier present ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fichier present ?": {
+      "main": [
+        [
+          {
+            "node": "Extraire PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare texte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire PDF": {
+      "main": [
+        [
+          {
+            "node": "Prepare texte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare texte": {
+      "main": [
+        [
+          {
+            "node": "Upsert appel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert appel": {
+      "main": [
+        [
+          {
+            "node": "Prepare embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare embeddings": {
+      "main": [
+        [
+          {
+            "node": "Embeddings Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Ollama": {
+      "main": [
+        [
+          {
+            "node": "SQL chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL chunks": {
+      "main": [
+        [
+          {
+            "node": "Inserer chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inserer chunks": {
+      "main": [
+        [
+          {
+            "node": "Prepare extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare extraction": {
+      "main": [
+        [
+          {
+            "node": "Extraction criteres LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraction criteres LLM": {
+      "main": [
+        [
+          {
+            "node": "Parse criteres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse criteres": {
+      "main": [
+        [
+          {
+            "node": "Prepare decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare decision": {
+      "main": [
+        [
+          {
+            "node": "Decision Laya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision Laya": {
+      "main": [
+        [
+          {
+            "node": "Decision finale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision finale": {
+      "main": [
+        [
+          {
+            "node": "Maj appel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Maj appel": {
+      "main": [
+        [
+          {
+            "node": "Message alerte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message alerte": {
+      "main": [
+        [
+          {
+            "node": "Telegram alerte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

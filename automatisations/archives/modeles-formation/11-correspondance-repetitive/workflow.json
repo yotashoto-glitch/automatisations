@@ -1,0 +1,244 @@
+{
+  "name": "11 - Correspondance répétitive (FAQ automatique)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "message-entrant",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-message",
+      "name": "Message entrant (Email/WhatsApp)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_ID_SHEET_FAQ",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "FAQ",
+          "mode": "name"
+        }
+      },
+      "id": "read-faq",
+      "name": "Lire base FAQ (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Classe le message entrant par mots-clés et cherche une réponse pré-écrite dans la FAQ\nconst message = ($('Message entrant (Email/WhatsApp)').item.json.body.texte || '').toLowerCase();\nconst faq = items.map(i => i.json);\n\nlet meilleureCorrespondance = null;\nlet meilleurScore = 0;\n\nfor (const entry of faq) {\n  const motsCles = (entry.mots_cles || '').toLowerCase().split(',').map(m => m.trim());\n  const score = motsCles.filter(mot => mot && message.includes(mot)).length;\n  if (score > meilleurScore) {\n    meilleurScore = score;\n    meilleureCorrespondance = entry;\n  }\n}\n\nconst expediteur = $('Message entrant (Email/WhatsApp)').item.json.body;\n\nif (meilleureCorrespondance && meilleurScore > 0) {\n  return [{\n    json: {\n      reponse_auto_possible: true,\n      reponse: meilleureCorrespondance.reponse,\n      canal: expediteur.canal,\n      email: expediteur.email,\n      whatsapp: expediteur.whatsapp,\n      message_original: message\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    reponse_auto_possible: false,\n    canal: expediteur.canal,\n    email: expediteur.email,\n    whatsapp: expediteur.whatsapp,\n    message_original: message\n  }\n}];"
+      },
+      "id": "code-classify",
+      "name": "Classifier et matcher FAQ (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.reponse_auto_possible }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-reponse-possible",
+      "name": "Réponse auto possible ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.canal }}",
+              "rightValue": "whatsapp",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-canal-whatsapp",
+      "name": "Canal WhatsApp ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.green-api.com/waInstanceREMPLACER/sendMessage/REMPLACER_TOKEN",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chatId: $json.whatsapp + \"@c.us\", message: $json.reponse }) }}"
+      },
+      "id": "whatsapp-reponse-auto",
+      "name": "Répondre (WhatsApp)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "={{ $json.email }}",
+        "subject": "Réponse à votre demande",
+        "emailFormat": "text",
+        "text": "={{ $json.reponse }}"
+      },
+      "id": "email-reponse-auto",
+      "name": "Répondre (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "REMPLACER_EMAIL_CHEF_DEPARTEMENT",
+        "subject": "Demande étudiant sans réponse automatique",
+        "emailFormat": "text",
+        "text": "={{ \"Message reçu (\" + $json.canal + \") sans correspondance FAQ : \\n\\n\" + $json.message_original + \"\\n\\nContact : \" + ($json.email || $json.whatsapp) }}"
+      },
+      "id": "email-transfert-chef",
+      "name": "Transférer au chef de département",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Message entrant (Email/WhatsApp)": {
+      "main": [
+        [
+          {
+            "node": "Lire base FAQ (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire base FAQ (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Classifier et matcher FAQ (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier et matcher FAQ (Code)": {
+      "main": [
+        [
+          {
+            "node": "Réponse auto possible ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Réponse auto possible ?": {
+      "main": [
+        [
+          {
+            "node": "Canal WhatsApp ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transférer au chef de département",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Canal WhatsApp ?": {
+      "main": [
+        [
+          {
+            "node": "Répondre (WhatsApp)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Répondre (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

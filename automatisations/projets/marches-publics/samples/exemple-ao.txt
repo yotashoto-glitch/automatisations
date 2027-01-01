@@ -1,0 +1,26 @@
+AVIS D'APPEL D'OFFRES OUVERT N° AO-2027-014 (DOCUMENT FICTIF POUR TEST)
+
+Autorité contractante : Direction des Systèmes d'Information du Ministère de l'Économie Numérique (fictif)
+Objet : Conception et déploiement d'une plateforme numérique de suivi des demandes citoyennes, avec formation des agents.
+Lieu d'exécution : Cotonou
+Type de marché : prestations de services (informatique)
+
+Montant estimatif : 18 500 000 FCFA TTC
+Délai d'exécution : 4 mois à compter de la notification
+Date limite de dépôt des offres : 15/02/2027 à 12h00
+
+Conditions de participation :
+- Être une entreprise régulièrement immatriculée.
+- Justifier d'au moins deux références similaires sur les trois dernières années.
+
+Pièces exigées :
+- Attestation fiscale en cours de validité
+- Registre de commerce
+- Références de marchés similaires
+- Offre technique et offre financière
+
+Critères d'attribution : offre technique (60 points), offre financière (30 points), délai (10 points).
+Garantie de soumission : 1 % du montant estimatif.
+
+La plateforme devra inclure un site web, un tableau de bord, l'automatisation des notifications par SMS
+et la production de trois vidéos pédagogiques. Une session de formation de dix agents est prévue.

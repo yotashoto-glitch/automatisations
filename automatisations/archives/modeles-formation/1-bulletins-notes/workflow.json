@@ -1,0 +1,252 @@
+{
+  "name": "1 - Bulletins de notes automatiques",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Vérif hebdomadaire",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET_NOTES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Notes",
+          "mode": "name"
+        }
+      },
+      "id": "read-notes",
+      "name": "Lire les notes (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Regroupe toutes les lignes de notes par étudiant et calcule la moyenne pondérée\nconst rows = items.map(i => i.json);\nconst NB_MATIERES_ATTENDUES = 6; // <-- à ajuster selon le semestre\nconst students = {};\n\nfor (const row of rows) {\n  const id = row.student_id;\n  if (!students[id]) {\n    students[id] = {\n      student_id: id,\n      nom: row.nom,\n      prenom: row.prenom,\n      email: row.email,\n      whatsapp: row.whatsapp,\n      total: 0,\n      totalCoef: 0,\n      matieres: []\n    };\n  }\n  const note = parseFloat(row.note);\n  const coef = parseFloat(row.coefficient) || 1;\n  students[id].total += note * coef;\n  students[id].totalCoef += coef;\n  students[id].matieres.push({ matiere: row.matiere, note, coef });\n}\n\nconst results = Object.values(students).map(s => {\n  const moyenne = s.totalCoef > 0 ? (s.total / s.totalCoef) : null;\n  return {\n    json: {\n      student_id: s.student_id,\n      nom: s.nom,\n      prenom: s.prenom,\n      email: s.email,\n      whatsapp: s.whatsapp,\n      moyenne: moyenne !== null ? Math.round(moyenne * 100) / 100 : null,\n      matieres: s.matieres,\n      complete: s.matieres.length >= NB_MATIERES_ATTENDUES\n    }\n  };\n});\n\nreturn results;"
+      },
+      "id": "code-aggregate",
+      "name": "Calculer moyennes (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.complete }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-complete",
+      "name": "Dossier complet ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pdfmonkey.io/api/v1/documents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ document: { document_template_id: \"REMPLACER_TEMPLATE_ID\", status: \"pending\", payload: { nom: $json.nom, prenom: $json.prenom, moyenne: $json.moyenne, matieres: $json.matieres } } }) }}"
+      },
+      "id": "pdfmonkey-generate",
+      "name": "Générer bulletin (PDFMonkey)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "={{ $('Calculer moyennes (Code)').item.json.email }}",
+        "subject": "Votre bulletin de notes",
+        "emailFormat": "text",
+        "text": "={{ \"Bonjour \" + $('Calculer moyennes (Code)').item.json.prenom + \",\\n\\nVotre bulletin est disponible ici : \" + $json.document.download_url }}"
+      },
+      "id": "send-email",
+      "name": "Envoyer bulletin (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET_NOTES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Notes",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "student_id": "={{ $('Calculer moyennes (Code)').item.json.student_id }}",
+            "statut_bulletin": "envoyé",
+            "date_envoi": "={{ $now.toISODate() }}"
+          },
+          "matchingColumns": [
+            "student_id"
+          ]
+        }
+      },
+      "id": "mark-sent",
+      "name": "Marquer envoyé (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "noop-incomplete",
+      "name": "Dossier incomplet (ignorer)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        880,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Vérif hebdomadaire": {
+      "main": [
+        [
+          {
+            "node": "Lire les notes (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les notes (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Calculer moyennes (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer moyennes (Code)": {
+      "main": [
+        [
+          {
+            "node": "Dossier complet ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dossier complet ?": {
+      "main": [
+        [
+          {
+            "node": "Générer bulletin (PDFMonkey)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dossier incomplet (ignorer)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Générer bulletin (PDFMonkey)": {
+      "main": [
+        [
+          {
+            "node": "Envoyer bulletin (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer bulletin (Email)": {
+      "main": [
+        [
+          {
+            "node": "Marquer envoyé (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

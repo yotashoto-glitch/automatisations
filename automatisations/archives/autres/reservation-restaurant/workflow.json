@@ -1,0 +1,386 @@
+{
+  "name": "Réservation Restaurant - Confirmation & Relance WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nouvelle-reservation",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "1",
+      "name": "Webhook - Nouvelle réservation",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "reservation_id",
+              "value": "={{ $now.toMillis() }}"
+            },
+            {
+              "name": "nom",
+              "value": "={{ $json.body.nom }}"
+            },
+            {
+              "name": "telephone",
+              "value": "={{ $json.body.telephone }}"
+            },
+            {
+              "name": "date_reservation",
+              "value": "={{ $json.body.date }}"
+            },
+            {
+              "name": "heure",
+              "value": "={{ $json.body.heure }}"
+            },
+            {
+              "name": "personnes",
+              "value": "={{ $json.body.personnes }}"
+            },
+            {
+              "name": "statut",
+              "value": "en_attente"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2",
+      "name": "Formater les données",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Reservations",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.reservation_id }}",
+            "nom": "={{ $json.nom }}",
+            "telephone": "={{ $json.telephone }}",
+            "date": "={{ $json.date_reservation }}",
+            "heure": "={{ $json.heure }}",
+            "personnes": "={{ $json.personnes }}",
+            "statut": "={{ $json.statut }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "3",
+      "name": "Enregistrer dans Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.green-api.com/waInstance{{ $vars.GREEN_API_ID_INSTANCE }}/sendMessage/{{ $vars.GREEN_API_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chatId",
+              "value": "={{ $json.telephone }}@c.us"
+            },
+            {
+              "name": "message",
+              "value": "=Bonjour {{ $json.nom }}, votre réservation du {{ $json.date_reservation }} à {{ $json.heure }} pour {{ $json.personnes }} personne(s) est bien reçue. Répondez OK pour confirmer."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4",
+      "name": "Envoyer confirmation WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "hours"
+      },
+      "id": "5",
+      "name": "Attendre 2h",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Reservations",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "id",
+              "lookupValue": "={{ $('Formater les données').item.json.reservation_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6",
+      "name": "Relire le statut",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond1",
+              "leftValue": "={{ $json.statut }}",
+              "rightValue": "en_attente",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7",
+      "name": "Toujours en attente ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.green-api.com/waInstance{{ $vars.GREEN_API_ID_INSTANCE }}/sendMessage/{{ $vars.GREEN_API_TOKEN }}",
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "chatId",
+              "value": "={{ $('Formater les données').item.json.telephone }}@c.us"
+            },
+            {
+              "name": "message",
+              "value": "=Bonjour {{ $('Formater les données').item.json.nom }}, on n'a pas reçu votre confirmation pour la réservation du {{ $('Formater les données').item.json.date_reservation }}. Merci de répondre OK pour la garder, ou NON si elle ne convient plus."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8",
+      "name": "Envoyer relance WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Reservations",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('Formater les données').item.json.reservation_id }}",
+            "statut": "relance_envoyee"
+          }
+        },
+        "options": {}
+      },
+      "id": "9",
+      "name": "Marquer relance envoyée",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "10",
+      "name": "Déjà confirmée - Fin",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook - Nouvelle réservation": {
+      "main": [
+        [
+          {
+            "node": "Formater les données",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formater les données": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer dans Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enregistrer dans Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Envoyer confirmation WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer confirmation WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Attendre 2h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 2h": {
+      "main": [
+        [
+          {
+            "node": "Relire le statut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relire le statut": {
+      "main": [
+        [
+          {
+            "node": "Toujours en attente ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Toujours en attente ?": {
+      "main": [
+        [
+          {
+            "node": "Envoyer relance WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Déjà confirmée - Fin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer relance WhatsApp": {
+      "main": [
+        [
+          {
+            "node": "Marquer relance envoyée",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": []
+}

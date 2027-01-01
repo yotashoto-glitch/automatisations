@@ -1,0 +1,193 @@
+{
+  "name": "8 - Suivi des heures cliniques",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trigger-weekly-heures",
+      "name": "Vérif hebdomadaire",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_ID_SHEET_STAGES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Heures_Cliniques",
+          "mode": "name"
+        }
+      },
+      "id": "read-heures",
+      "name": "Lire log des heures (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_ID_SHEET_STAGES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Exigences_Cohorte",
+          "mode": "name"
+        }
+      },
+      "id": "read-exigences",
+      "name": "Lire exigences par cohorte (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Additionne les heures faites par étudiant et compare aux heures requises de sa cohorte\nconst heures = $items('Lire log des heures (Sheets)').map(i => i.json);\nconst exigences = $items('Lire exigences par cohorte (Sheets)').map(i => i.json);\n\nconst exigenceParCohorte = {};\nfor (const e of exigences) exigenceParCohorte[e.cohorte] = parseFloat(e.heures_requises);\n\nconst heuresParEtudiant = {};\nfor (const h of heures) {\n  const id = h.student_id;\n  if (!heuresParEtudiant[id]) {\n    heuresParEtudiant[id] = { student_id: id, nom: h.nom, prenom: h.prenom, cohorte: h.cohorte, email: h.email, total_heures: 0 };\n  }\n  heuresParEtudiant[id].total_heures += parseFloat(h.duree_heures) || 0;\n}\n\nconst resultats = Object.values(heuresParEtudiant).map(e => {\n  const requis = exigenceParCohorte[e.cohorte] || 0;\n  return {\n    json: {\n      ...e,\n      heures_requises: requis,\n      deficit: Math.max(0, requis - e.total_heures),\n      statut: e.total_heures >= requis ? 'a_jour' : 'en_retard'\n    }\n  };\n});\n\nreturn resultats.filter(r => r.json.statut === 'en_retard');"
+      },
+      "id": "code-check-heures",
+      "name": "Calculer déficit d'heures (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "={{ $json.email }}",
+        "subject": "Heures de stage clinique en retard",
+        "emailFormat": "text",
+        "text": "={{ \"Bonjour \" + $json.prenom + \",\\n\\nIl vous manque \" + $json.deficit + \" heures de stage clinique par rapport aux \" + $json.heures_requises + \" heures requises pour votre cohorte. Merci de planifier des séances supplémentaires.\" }}"
+      },
+      "id": "email-alerte-etudiant",
+      "name": "Alerter étudiant (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_ID_SHEET_STAGES",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Alertes_Heures",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "student_id": "={{ $json.student_id }}",
+            "cohorte": "={{ $json.cohorte }}",
+            "deficit": "={{ $json.deficit }}",
+            "date_alerte": "={{ $now.toISODate() }}"
+          }
+        }
+      },
+      "id": "log-alerte-heures",
+      "name": "Logger alerte (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Vérif hebdomadaire": {
+      "main": [
+        [
+          {
+            "node": "Lire log des heures (Sheets)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lire exigences par cohorte (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire log des heures (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Calculer déficit d'heures (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire exigences par cohorte (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Calculer déficit d'heures (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer déficit d'heures (Code)": {
+      "main": [
+        [
+          {
+            "node": "Alerter étudiant (Email)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Logger alerte (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

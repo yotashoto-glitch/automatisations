@@ -1,0 +1,232 @@
+{
+  "name": "9 - Reporting accréditation (sources éparpillées)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "monthsInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trigger-monthly-reporting",
+      "name": "Compilation mensuelle",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "operation": "search",
+        "queryString": "REMPLACER_NOM_DOSSIER_RAPPORTS_BRUTS",
+        "filter": {
+          "whatToSearch": "files"
+        }
+      },
+      "id": "drive-list-files",
+      "name": "Lister fichiers du dossier (Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        }
+      },
+      "id": "drive-download",
+      "name": "Télécharger chaque fichier (Drive)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "fromFile",
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "id": "extract-spreadsheet",
+      "name": "Extraire données Excel (Extract from File)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compile les lignes extraites de chaque fichier Excel/CSV en une structure unique\n// Chaque fichier est supposé avoir les colonnes : indicateur, valeur, source, periode\nconst rows = items.map(i => i.json);\nconst compile = {};\n\nfor (const r of rows) {\n  if (!compile[r.indicateur]) compile[r.indicateur] = [];\n  compile[r.indicateur].push({ valeur: r.valeur, source: r.source, periode: r.periode });\n}\n\nreturn [{ json: { periode: $now.toISODate(), indicateurs_compiles: compile } }];"
+      },
+      "id": "code-compile",
+      "name": "Compiler les indicateurs (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_ID_SHEET_ACCREDITATION",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Indicateurs_Centralises",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "periode": "={{ $json.periode }}",
+            "indicateurs_json": "={{ JSON.stringify($json.indicateurs_compiles) }}"
+          }
+        }
+      },
+      "id": "log-compile-sheet",
+      "name": "Centraliser dans Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pdfmonkey.io/api/v1/documents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ document: { document_template_id: \"REMPLACER_TEMPLATE_ID_ACCREDITATION\", status: \"pending\", payload: $json } }) }}"
+      },
+      "id": "pdfmonkey-accreditation",
+      "name": "Générer rapport accréditation (PDFMonkey)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "REMPLACER_EMAIL_CHEF_DEPARTEMENT",
+        "subject": "Rapport d'accréditation mensuel - à valider",
+        "emailFormat": "text",
+        "text": "={{ \"Rapport compilé disponible : \" + $json.document.download_url }}"
+      },
+      "id": "email-rapport-accreditation",
+      "name": "Envoyer pour validation (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "Compilation mensuelle": {
+      "main": [
+        [
+          {
+            "node": "Lister fichiers du dossier (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lister fichiers du dossier (Drive)": {
+      "main": [
+        [
+          {
+            "node": "Télécharger chaque fichier (Drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Télécharger chaque fichier (Drive)": {
+      "main": [
+        [
+          {
+            "node": "Extraire données Excel (Extract from File)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire données Excel (Extract from File)": {
+      "main": [
+        [
+          {
+            "node": "Compiler les indicateurs (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compiler les indicateurs (Code)": {
+      "main": [
+        [
+          {
+            "node": "Centraliser dans Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Générer rapport accréditation (PDFMonkey)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Générer rapport accréditation (PDFMonkey)": {
+      "main": [
+        [
+          {
+            "node": "Envoyer pour validation (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,502 @@
+{
+  "name": "Démo Laya - Tri intelligent des emails (courtier)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Démo Laya : tri intelligent des emails (courtier)\n\n**1.** Édite le nœud **Config** (URLs, modèles, seuils). Si n8n tourne dans Docker, utilise `host.docker.internal` à la place de `localhost`.\n\n**2.** Active le workflow, puis lance `python scripts/send_samples.py`.\n\n**Flux :** Laya décide (motif, urgence, départ, rdv) → règles métier → Qdrant retrouve les fiches utiles → Qwen rédige un brouillon.\n\nLaya décide, Qwen rédige, l'humain valide.",
+        "height": 280,
+        "width": 420
+      },
+      "id": "aff86759-0068-4455-9c0c-03d06667d5de",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "laya-demo",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "debe1739-356d-4ac4-8c9e-bd1c2b619df7",
+      "name": "Email reçu",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "34781e12-f1b6-4afc-bbc1-d468b09facd1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e924acfd-54a1-4465-905b-0f5898c23a0d",
+              "name": "laya_url",
+              "value": "http://host.docker.internal:8888/v1/systemone",
+              "type": "string"
+            },
+            {
+              "id": "ddd3c42a-2cbd-4fc9-b5fc-fe23a3f85692",
+              "name": "laya_key",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "c2b0f4b2-b2ef-48f6-929a-167fd587180c",
+              "name": "laya_model",
+              "value": "laya-multilingual",
+              "type": "string"
+            },
+            {
+              "id": "7c96b251-6ce8-4e10-99a9-90fd81778d9b",
+              "name": "llm_url",
+              "value": "http://host.docker.internal:11434/v1/chat/completions",
+              "type": "string"
+            },
+            {
+              "id": "9e8768a5-4a26-4056-9480-4f99e3eafc2c",
+              "name": "llm_model",
+              "value": "qwen2.5:14b",
+              "type": "string"
+            },
+            {
+              "id": "6a04e05a-2058-4829-a86a-abb0a8098a2a",
+              "name": "embed_url",
+              "value": "http://host.docker.internal:11434/v1/embeddings",
+              "type": "string"
+            },
+            {
+              "id": "5c7e9c96-89d3-4309-ad27-e803f822b7e1",
+              "name": "embed_model",
+              "value": "nomic-embed-text",
+              "type": "string"
+            },
+            {
+              "id": "c022fa3e-aad4-4e90-a2fa-d4d8ec78b450",
+              "name": "qdrant_url",
+              "value": "http://host.docker.internal:6333",
+              "type": "string"
+            },
+            {
+              "id": "7c016c86-d5b4-4f29-ad21-552623ea2993",
+              "name": "qdrant_key",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "2d137589-46a0-461b-80c5-bb7ab5c1aae8",
+              "name": "collection",
+              "value": "assurance_kb_demo",
+              "type": "string"
+            },
+            {
+              "id": "756bf460-03c2-4fab-bc2d-7d8ee10f3168",
+              "name": "seuil_route",
+              "value": 0.7,
+              "type": "number"
+            },
+            {
+              "id": "591c6f3a-ebb5-4ccb-92e5-9b0c1ae993a2",
+              "name": "seuil_urgence",
+              "value": 1.5,
+              "type": "number"
+            },
+            {
+              "id": "03455369-3ab9-4544-8637-a73567b56c23",
+              "name": "seuil_depart",
+              "value": 0.7,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "5ef46c26-aba3-4177-9e0c-eaf3534b568e",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst b = j.body || {};\nconst subject = String(b.subject || \"\").trim();\nconst text = String(b.body || \"\").trim();\n// Le modèle multilingue accepte ~1024 tokens : on tronque l'email.\nconst state = (\"Objet : \" + subject + \"\\n\\n\" + text).slice(0, 2000);\n\nconst cfg = {};\nfor (const k of [\"laya_url\", \"laya_key\", \"laya_model\", \"llm_url\", \"llm_model\", \"embed_url\",\n                 \"embed_model\", \"qdrant_url\", \"qdrant_key\", \"collection\",\n                 \"seuil_route\", \"seuil_urgence\", \"seuil_depart\"]) {\n  cfg[k] = j[k];\n}\n\nconst laya_request = {\n  model: cfg.laya_model,\n  state: state,\n  questions: {\n    route: {\n      type: \"choice\",\n      instructions: \"Quel est le motif principal de cet email adressé à un cabinet de courtage en assurance ?\",\n      criteria: {\n        devis: \"demande de devis ou de tarif pour un nouveau contrat\",\n        sinistre: \"déclaration ou suivi d'un sinistre : accident, dégât des eaux, vol, bris de glace\",\n        resiliation: \"demande de résiliation ou de changement d'assureur\",\n        renouvellement: \"échéance, renouvellement ou modification d'un contrat existant\",\n        administratif: \"attestation, justificatif, changement d'adresse ou de coordonnées\",\n        autre: \"publicité, spam, message sans rapport avec l'assurance\"\n      }\n    },\n    urgence: {\n      type: \"score\",\n      instructions: \"Quel est le degré d'urgence de cet email ?\",\n      criteria: [\"Pas urgent\", \"À traiter sous 48 h\", \"À traiter aujourd'hui\"]\n    },\n    depart: {\n      type: \"noul\",\n      instructions: \"Le client exprime-t-il un mécontentement ou menace-t-il de partir chez un concurrent ?\"\n    },\n    rdv: {\n      type: \"noul\",\n      instructions: \"Le client demande-t-il explicitement un rendez-vous ou à être rappelé ?\"\n    }\n  }\n};\n\nreturn [{ json: { cfg, email: { from: b.from || \"\", subject, body: text }, laya_request } }];"
+      },
+      "id": "6b4a93f3-9680-4a71-92a0-971229e8f018",
+      "name": "Préparer requête Laya",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.cfg.laya_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $json.cfg.laya_key ? 'Bearer ' + $json.cfg.laya_key : '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.laya_request) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "0b5cdfc7-bbf8-4787-b0ea-12470dbdeaa9",
+      "name": "Laya décision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const first = $(\"Préparer requête Laya\").first().json;\nconst cfg = first.cfg;\nconst res = $input.first().json;\nconst a = res.answers;\nif (!a || !a.route) {\n  throw new Error(\"Réponse Laya inattendue : \" + JSON.stringify(res).slice(0, 300));\n}\n\nconst route = a.route.choice;\nconst pRoute = a.route.probabilities[route];  // on décide sur la probabilité, pas sur \"confidence\"\nconst urgence = a.urgence.score;              // échelle 0 à 2\nconst depart = a.depart.noul;                 // probabilité de \"oui\"\nconst rdv = a.rdv.noul;\n\nlet action, raison;\nif (pRoute < cfg.seuil_route) {\n  action = \"revue_humaine\";\n  raison = \"Confiance insuffisante sur le motif (\" + pRoute.toFixed(2) + \" < \" + cfg.seuil_route + \")\";\n} else if (route === \"autre\") {\n  action = \"classer_sans_suite\";\n  raison = \"Message sans rapport avec l'activité du cabinet\";\n} else if (route === \"sinistre\" && urgence >= cfg.seuil_urgence) {\n  action = \"alerte_immediate\";\n  raison = \"Sinistre jugé urgent (urgence \" + urgence.toFixed(2) + \")\";\n} else if (depart >= cfg.seuil_depart) {\n  action = \"alerte_retention\";\n  raison = \"Risque de départ élevé (\" + depart.toFixed(2) + \")\";\n} else if (route === \"devis\" && rdv >= 0.5) {\n  action = \"lead_chaud\";\n  raison = \"Demande de devis avec demande de rendez-vous ou de rappel\";\n} else {\n  action = \"reponse_standard\";\n  raison = \"Cas courant\";\n}\n\nconst priorites = { alerte_immediate: 1, alerte_retention: 1, lead_chaud: 2, revue_humaine: 2, reponse_standard: 3, classer_sans_suite: 4 };\nconst r2 = (x) => Math.round(x * 100) / 100;\n\nreturn [{ json: {\n  cfg: cfg,\n  email: first.email,\n  laya: { route: route, p_route: r2(pRoute), probabilities: a.route.probabilities,\n          urgence: r2(urgence), depart: r2(depart), rdv: r2(rdv) },\n  decision: { action: action, priorite: priorites[action], raison: raison }\n} }];"
+      },
+      "id": "470aa4fe-9b0c-40b7-acdd-bc1f36bf4bd3",
+      "name": "Règles métier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "6d43a203-3f16-4f2c-8566-8d66c8977848",
+              "leftValue": "={{ $json.decision.action }}",
+              "rightValue": "revue_humaine",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "c7638c05-66b7-4613-9ee1-221e0eeb306b",
+              "leftValue": "={{ $json.decision.action }}",
+              "rightValue": "classer_sans_suite",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1ad5aace-c001-4c66-b80b-c4092609f6d6",
+      "name": "Brouillon nécessaire ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.cfg.embed_url }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.cfg.embed_model, input: ($json.email.subject + '\\n' + $json.email.body).slice(0, 1500) }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "2666c3b9-0a16-4486-b1c8-450da87e8693",
+      "name": "Embedding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Règles métier').first().json.cfg.qdrant_url + '/collections/' + $('Règles métier').first().json.cfg.collection + '/points/query' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api-key",
+              "value": "={{ $('Règles métier').first().json.cfg.qdrant_key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $json.data[0].embedding, limit: 3, with_payload: true }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "a9e291c9-2fd2-426a-9b6d-8ffccf865ab3",
+      "name": "Qdrant recherche",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $(\"Règles métier\").first().json;\nconst pts = ($input.first().json.result && $input.first().json.result.points) || [];\nconst passages = pts.map((p) => p.payload || {});\nconst contexte = passages.length\n  ? passages.map((p) => \"### \" + p.titre + \"\\n\" + p.texte).join(\"\\n\\n\")\n  : \"(aucun passage trouvé)\";\n\nconst consignes = {\n  alerte_immediate: \"Le client déclare un sinistre urgent. Rédige un accusé de réception rassurant, rappelle les premiers réflexes utiles (d'après le contexte) et annonce qu'un conseiller le rappelle aujourd'hui.\",\n  alerte_retention: \"Le client est mécontent. Réponds avec empathie, reconnais le problème sans te justifier, et propose un échange avec un conseiller. Ne fais aucune promesse commerciale.\",\n  lead_chaud: \"Remercie pour la demande de devis, liste les informations nécessaires (d'après le contexte) et propose de convenir d'un rendez-vous ou d'un rappel.\",\n  reponse_standard: \"Réponds de façon claire et brève, en t'appuyant sur le contexte.\"\n};\n\nconst system = \"Tu es l'assistant d'un cabinet de courtage en assurance. Tu rédiges des BROUILLONS de réponse, courts (120 mots maximum), polis, au vouvoiement, qui seront relus par un conseiller avant envoi. Réponds dans la langue de l'email du client. Appuie-toi uniquement sur le CONTEXTE fourni. N'invente aucun délai, montant, garantie ni promesse de prise en charge. Si une information manque, indique qu'un conseiller reviendra vers le client. Signe : L'équipe du cabinet.\";\nconst user = \"EMAIL DU CLIENT\\nObjet : \" + prev.email.subject + \"\\n\\n\" + prev.email.body +\n  \"\\n\\nCONTEXTE (base de connaissances du cabinet)\\n\" + contexte +\n  \"\\n\\nCONSIGNE\\n\" + (consignes[prev.decision.action] || consignes.reponse_standard);\n\nreturn [{ json: Object.assign({}, prev, {\n  sources: passages.map((p) => p.titre),\n  llm_body: {\n    model: prev.cfg.llm_model,\n    messages: [{ role: \"system\", content: system }, { role: \"user\", content: user }],\n    temperature: 0.3, max_tokens: 500, stream: false\n  }\n}) }];"
+      },
+      "id": "f78ceb45-3faa-45db-b239-89f432b24d6c",
+      "name": "Préparer prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.cfg.llm_url }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_body) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "eea48c83-a0b9-43f8-83d7-84b5a3b8814b",
+      "name": "Qwen brouillon",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prep = $(\"Préparer prompt\").first().json;\nconst r = $input.first().json;\nlet draft = (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || \"\";\ndraft = draft.replace(/<think>[\\s\\S]*?<\\/think>/g, \"\").trim();  // au cas où Qwen3 \"réfléchit\" à voix haute\nreturn [{ json: {\n  email: { from: prep.email.from, subject: prep.email.subject },\n  laya: prep.laya,\n  decision: prep.decision,\n  brouillon: draft,\n  sources: prep.sources\n} }];"
+      },
+      "id": "7914fba6-baa5-45d0-9880-622410208f98",
+      "name": "Résultat avec brouillon",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json;\nreturn [{ json: {\n  email: { from: p.email.from, subject: p.email.subject },\n  laya: p.laya,\n  decision: p.decision,\n  brouillon: null,\n  sources: []\n} }];"
+      },
+      "id": "e4a72d0b-9c77-4292-8211-a77230b5ffe7",
+      "name": "Résultat sans brouillon",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "af2828e5-9f57-49a6-b54f-1520f5bf2b4a",
+      "name": "Réponse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Email reçu": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Préparer requête Laya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer requête Laya": {
+      "main": [
+        [
+          {
+            "node": "Laya décision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Laya décision": {
+      "main": [
+        [
+          {
+            "node": "Règles métier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Règles métier": {
+      "main": [
+        [
+          {
+            "node": "Brouillon nécessaire ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brouillon nécessaire ?": {
+      "main": [
+        [
+          {
+            "node": "Embedding",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Résultat sans brouillon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embedding": {
+      "main": [
+        [
+          {
+            "node": "Qdrant recherche",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant recherche": {
+      "main": [
+        [
+          {
+            "node": "Préparer prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer prompt": {
+      "main": [
+        [
+          {
+            "node": "Qwen brouillon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qwen brouillon": {
+      "main": [
+        [
+          {
+            "node": "Résultat avec brouillon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Résultat avec brouillon": {
+      "main": [
+        [
+          {
+            "node": "Réponse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Résultat sans brouillon": {
+      "main": [
+        [
+          {
+            "node": "Réponse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

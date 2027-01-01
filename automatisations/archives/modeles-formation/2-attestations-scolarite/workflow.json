@@ -1,0 +1,236 @@
+{
+  "name": "2 - Attestations de scolarité",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demande-attestation",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-demande",
+      "name": "Demande reçue (Form/Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "lookup",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET_ETUDIANTS",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Etudiants",
+          "mode": "name"
+        },
+        "lookupColumn": "student_id",
+        "lookupValue": "={{ $json.body.student_id }}"
+      },
+      "id": "lookup-student",
+      "name": "Vérifier statut étudiant (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statut_inscription }}",
+              "rightValue": "actif",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.statut_paiement }}",
+              "rightValue": "a_jour",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-en-regle",
+      "name": "Étudiant en règle ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.pdfmonkey.io/api/v1/documents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ document: { document_template_id: \"REMPLACER_TEMPLATE_ID_ATTESTATION\", status: \"pending\", payload: { nom: $json.nom, prenom: $json.prenom, filiere: $json.filiere, annee: $json.annee, date_emission: $now.toISODate() } } }) }}"
+      },
+      "id": "pdfmonkey-attestation",
+      "name": "Générer attestation (PDFMonkey)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "={{ $('Vérifier statut étudiant (Sheets)').item.json.email }}",
+        "subject": "Votre attestation de scolarité",
+        "emailFormat": "text",
+        "text": "={{ \"Bonjour \" + $('Vérifier statut étudiant (Sheets)').item.json.prenom + \",\\n\\nVotre attestation est disponible ici : \" + $json.document.download_url }}"
+      },
+      "id": "send-attestation",
+      "name": "Envoyer attestation (Email)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "REMPLACER@ecole.com",
+        "toEmail": "REMPLACER_EMAIL_CHEF_DEPARTEMENT",
+        "subject": "Demande d'attestation à valider manuellement",
+        "emailFormat": "text",
+        "text": "={{ \"Étudiant \" + $json.nom + \" \" + $json.prenom + \" a demandé une attestation mais son dossier n'est pas en règle (inscription: \" + $json.statut_inscription + \", paiement: \" + $json.statut_paiement + \"). Merci de valider manuellement.\" }}"
+      },
+      "id": "notify-chef",
+      "name": "Notifier chef de département",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REMPLACER_PAR_ID_GOOGLE_SHEET_ETUDIANTS",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Log_Attestations",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "student_id": "={{ $('Vérifier statut étudiant (Sheets)').item.json.student_id }}",
+            "date_demande": "={{ $now.toISODate() }}",
+            "statut": "traité"
+          }
+        }
+      },
+      "id": "log-demande",
+      "name": "Logger la demande (Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "Demande reçue (Form/Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Vérifier statut étudiant (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vérifier statut étudiant (Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Étudiant en règle ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Étudiant en règle ?": {
+      "main": [
+        [
+          {
+            "node": "Générer attestation (PDFMonkey)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notifier chef de département",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Générer attestation (PDFMonkey)": {
+      "main": [
+        [
+          {
+            "node": "Envoyer attestation (Email)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer attestation (Email)": {
+      "main": [
+        [
+          {
+            "node": "Logger la demande (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -1,0 +1,650 @@
+{
+  "name": "Fred Automatise - Reponse Messenger auto + relance 48h",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Avant de lancer\n1. Cree une App sur developers.facebook.com, ajoute le produit Messenger\n2. Genere un Page Access Token (permanent, pas le token 24h)\n3. Dans Messenger > Parametres API > Webhooks, abonne-toi au champ 'messages'\n4. URL de callback = l'URL de ce node Webhook (visible une fois le workflow actif)\n5. Choisis un 'verify_token' (une chaine random que tu inventes) et mets-le aussi dans Config Messenger",
+        "height": 260,
+        "width": 380,
+        "color": 5
+      },
+      "id": "4f68ca80-f776-4dda-b4bf-0985b8b764bf",
+      "name": "Note - Setup Meta",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Logique\n1. Meta appelle ce webhook a chaque nouveau message recu sur la Page\n2. On repond 200 OK tout de suite (obligatoire, sinon Meta reessaie)\n3. On ignore les echos (nos propres messages renvoyes en event)\n4. Une IA lit le message et genere une reponse courte, orientee prise de RDV\n5. On envoie la reponse via l'API Send de Messenger\n6. On attend 48h puis on verifie si le prospect a reecrit depuis\n7. S'il n'a pas repondu : on envoie une relance",
+        "height": 260,
+        "width": 420,
+        "color": 4
+      },
+      "id": "dafb4a20-4e9c-4ba5-9037-65c37dc0a21f",
+      "name": "Note - Logique",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "51456ab9-db1f-48ed-90d0-76b4b1a2df92",
+              "name": "page_id",
+              "type": "string",
+              "value": "REMPLACER_PAGE_ID"
+            },
+            {
+              "id": "64d35bf2-ac7c-4d00-8418-ea000a4748f0",
+              "name": "page_access_token",
+              "type": "string",
+              "value": "REMPLACER_PAGE_TOKEN"
+            },
+            {
+              "id": "644dea48-daad-48c9-8555-765f4bdffbbc",
+              "name": "verify_token",
+              "type": "string",
+              "value": "REMPLACER_VERIFY_TOKEN"
+            },
+            {
+              "id": "22f02dbb-bd8a-4882-81ef-aa9d09fe0132",
+              "name": "anthropic_api_key",
+              "type": "string",
+              "value": "REMPLACER_CLE_API_CLAUDE"
+            },
+            {
+              "id": "edf5a8d1-b611-4b98-a364-9272452ac9bf",
+              "name": "system_prompt",
+              "type": "string",
+              "value": "Tu es l'assistant commercial de Fred Automatise. Tu reponds a des prospects e-commerce qui ont ecrit sur Messenger suite a un message de prospection sur la relance de panier abandonne et le winback client. Reponds en francais, ton chaleureux et direct, 3 phrases maximum, sans emoji excessif. Objectif : obtenir un creneau de 15 minutes pour une demo. Si le message est une objection ou une question, reponds-y brievement puis propose quand meme le creneau."
+            }
+          ]
+        }
+      },
+      "id": "26707a02-68c6-40f9-9896-ef550e34803a",
+      "name": "Config Messenger",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -700,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "path": "messenger-webhook",
+        "httpMethod": "GET,POST",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0f25a8b7-2012-46a7-9ed7-8c06ee2f0ba4",
+      "name": "Webhook Messenger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -360,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "2a50aa04-b988-4c92-8b7e-8fb180ae36ad",
+              "leftValue": "={{$json.query && $json.query['hub.mode']}}",
+              "rightValue": "subscribe",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "31fdf365-dda8-44f8-932d-ab7f38584bbd",
+      "name": "Est verification Meta ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -100,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "99f34511-aec4-4523-b1ef-3cf9dbf99bb9",
+              "leftValue": "={{$json.query['hub.verify_token']}}",
+              "rightValue": "={{$('Config Messenger').item.json.verify_token}}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "97659aa7-5539-40ed-b031-402d2e5ac59b",
+      "name": "Token valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        140,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{$json.query['hub.challenge']}}",
+        "options": {}
+      },
+      "id": "a11a70c1-cf61-4538-948c-cd0d8fae115d",
+      "name": "Repondre challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        380,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Forbidden",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "3b40914c-fe8a-4adb-9196-4a3a473a8498",
+      "name": "Repondre 403",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        380,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "EVENT_RECEIVED",
+        "options": {}
+      },
+      "id": "cfee39c3-edaf-417b-9a36-d299b56a9a8a",
+      "name": "Repondre 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        140,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $json.body || {};\nconst entry = (body.entry && body.entry[0]) || {};\nconst messaging = (entry.messaging && entry.messaging[0]) || {};\nconst psid = messaging.sender ? messaging.sender.id : '';\nconst texte = messaging.message ? (messaging.message.text || '') : '';\nconst isEcho = !!(messaging.message && messaging.message.is_echo);\nreturn { json: { psid, texte, isEcho, recu_le: new Date().toISOString() } };\n"
+      },
+      "id": "c1b3884b-7dd9-43fd-a8f4-4c77508d51d9",
+      "name": "Extraire message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "9cea53fd-0623-4b89-9175-953475e430e6",
+              "leftValue": "={{$json.isEcho}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "a595f943-8e5e-4e55-907b-d5f1ca6cb4a4",
+      "name": "Ignorer echo ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        620,
+        480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "dc83d065-a54a-4ac8-9249-211390f3f243",
+      "name": "Ignore - echo",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        860,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.anthropic.com/v1/messages",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{$('Config Messenger').item.json.anthropic_api_key}}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 300,\n  \"system\": {{JSON.stringify($('Config Messenger').item.json.system_prompt)}},\n  \"messages\": [{\"role\": \"user\", \"content\": {{JSON.stringify($json.texte)}} }]\n}"
+      },
+      "id": "8a293844-b4fa-4a98-b1af-3e12d2b5bfb0",
+      "name": "Generer reponse IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        480
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const blocks = $json.content || [];\nconst txt = blocks.find(b => b.type === 'text');\nconst reponse = txt ? txt.text : \"Merci pour votre message, je reviens vers vous tres vite !\";\nreturn { json: { psid: $('Extraire message').item.json.psid, reponse } };\n"
+      },
+      "id": "02eac6bf-736c-4d54-bd34-6b774a695014",
+      "name": "Extraire texte IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/me/messages",
+        "method": "POST",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{$('Config Messenger').item.json.page_access_token}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": {\"id\": \"{{$json.psid}}\"},\n  \"messaging_type\": \"RESPONSE\",\n  \"message\": {\"text\": {{JSON.stringify($json.reponse)}} }\n}"
+      },
+      "id": "2af713d8-cf5a-4fdb-a865-8afefcf8ef22",
+      "name": "Envoyer message Messenger",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        480
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "amount": 48,
+        "unit": "hours"
+      },
+      "id": "7ca8db17-431b-43f8-b2f2-5c684e7e9298",
+      "name": "Attendre 48h",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{$('Config Messenger').item.json.page_id}}/conversations",
+        "method": "GET",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "participants,messages.limit(1){message,from,created_time}"
+            },
+            {
+              "name": "user_id",
+              "value": "={{$('Extraire texte IA').item.json.psid}}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{$('Config Messenger').item.json.page_access_token}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "c4531881-816d-4009-af48-8910e168a1b4",
+      "name": "Verifier reponse recue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1820,
+        480
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const conv = ($json.data && $json.data[0]) || {};\nconst lastMsg = conv.messages && conv.messages.data && conv.messages.data[0];\nconst psid = $('Extraire texte IA').item.json.psid;\nconst aRepondu = lastMsg ? (lastMsg.from && lastMsg.from.id === psid) : false;\nreturn { json: { psid, aRepondu } };\n"
+      },
+      "id": "47c9f34f-395d-4a6e-8a3d-aaa7c4fc8c33",
+      "name": "Le prospect a-t-il repondu ?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "f2ef930e-f5d6-4129-8652-037cac5c348b",
+              "leftValue": "={{$json.aRepondu}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "c965f843-e00c-4caf-ab85-a301771b6117",
+      "name": "A repondu ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2300,
+        480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "02860f8e-27dc-4070-9ec1-48eb94548c5d",
+      "name": "Deja repondu - rien a faire",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2540,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/me/messages",
+        "method": "POST",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "access_token",
+              "value": "={{$('Config Messenger').item.json.page_access_token}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"recipient\": {\"id\": \"{{$json.psid}}\"},\n  \"messaging_type\": \"MESSAGE_TAG\",\n  \"tag\": \"POST_PURCHASE_UPDATE\",\n  \"message\": {\"text\": \"Je me permets de revenir vers vous : avez-vous eu l'occasion de regarder ? Je peux vous montrer en 15 min comment la relance de panier abandonne s'appliquerait chez vous, sans engagement.\"}\n}"
+      },
+      "id": "7754a92b-75a5-47e1-9f86-05f66761a3c6",
+      "name": "Envoyer relance 48h",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2540,
+        580
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook Messenger": {
+      "main": [
+        [
+          {
+            "node": "Est verification Meta ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Est verification Meta ?": {
+      "main": [
+        [
+          {
+            "node": "Token valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Repondre 200 OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token valide ?": {
+      "main": [
+        [
+          {
+            "node": "Repondre challenge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Repondre 403",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repondre 200 OK": {
+      "main": [
+        [
+          {
+            "node": "Extraire message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire message": {
+      "main": [
+        [
+          {
+            "node": "Ignorer echo ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ignorer echo ?": {
+      "main": [
+        [
+          {
+            "node": "Generer reponse IA",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore - echo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generer reponse IA": {
+      "main": [
+        [
+          {
+            "node": "Extraire texte IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire texte IA": {
+      "main": [
+        [
+          {
+            "node": "Envoyer message Messenger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer message Messenger": {
+      "main": [
+        [
+          {
+            "node": "Attendre 48h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attendre 48h": {
+      "main": [
+        [
+          {
+            "node": "Verifier reponse recue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifier reponse recue": {
+      "main": [
+        [
+          {
+            "node": "Le prospect a-t-il repondu ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Le prospect a-t-il repondu ?": {
+      "main": [
+        [
+          {
+            "node": "A repondu ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A repondu ?": {
+      "main": [
+        [
+          {
+            "node": "Deja repondu - rien a faire",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Envoyer relance 48h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
